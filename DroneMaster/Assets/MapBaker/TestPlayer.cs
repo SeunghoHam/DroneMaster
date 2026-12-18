@@ -19,15 +19,18 @@ public class TestPlayer : MonoBehaviour
     {
         if (inputHandler == null) return;
 
+        bool cancelPressed = inputHandler.m_CancelAction?.WasPressedThisFrame() == true;
         if (uiManager != null)
         {
-            if (inputHandler.m_ToggleCanvasAction?.WasPressedThisFrame() == true)
+            bool inDroneSelect = !uiManager.IsCCTVActive;
+            if (inputHandler.m_ToggleCanvasAction?.WasPressedThisFrame() == true ||
+                (inDroneSelect && cancelPressed))
             {
                 uiManager.ToggleCanvas();
                 return;
             }
 
-            if (!uiManager.IsCCTVActive) return;
+            if (inDroneSelect) return;
         }
 
         if (cctvMonitor == null) return;
@@ -35,9 +38,7 @@ public class TestPlayer : MonoBehaviour
         if (inputHandler.m_MapAction != null && inputHandler.m_MapAction.WasPressedThisFrame())
             cctvMonitor.ToggleMap();
 
-        if (inputHandler.m_CancelAction != null && inputHandler.m_CancelAction.WasPressedThisFrame())
+        if (cancelPressed)
             cctvMonitor.HandleCancel();
-
-        
     }
 }
