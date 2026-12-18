@@ -37,6 +37,7 @@ public class MapView : MonoBehaviour, IDragHandler
     static readonly Vector3[] corners = new Vector3[4];
 
     RectTransform content;
+    Material mapMaterial;
     float zoom = 1f;
     float canvasScale = 1f;
     bool interactionEnabled;
@@ -83,7 +84,10 @@ public class MapView : MonoBehaviour, IDragHandler
             enabled = false;
             return;
         }
-        if (mapImage.material == null)
+        // RawImage falls back to UI/Default when its material slot is empty.
+        var sourceMaterial = mapImage.material;
+        if (sourceMaterial == null || !sourceMaterial.HasProperty("_HeightTex") ||
+            !sourceMaterial.HasProperty("_MapSizeMeters"))
         {
             Debug.LogError("[MapView] RawImage에 Game/MapDisplay 쉐이더 머티리얼을 연결하세요.", mapImage);
             enabled = false;
@@ -96,16 +100,21 @@ public class MapView : MonoBehaviour, IDragHandler
         if (canvas != null) canvasScale = canvas.rootCanvas.scaleFactor;
 
         // 머티리얼 인스턴스를 만들어 베이크 결과를 연결 (원본 머티리얼 보호)
-        var mat = new Material(mapImage.material);
-        mat.SetTexture("_HeightTex", mapInfo.heightMap);
-        mat.SetFloat("_MapSizeMeters", mapInfo.mapSize);
-        mat.SetFloat("_HeightMin", mapInfo.minHeight);
-        mat.SetFloat("_HeightMax", mapInfo.maxHeight);
-        mapImage.material = mat;
+        mapMaterial = new Material(sourceMaterial);
+        mapMaterial.SetTexture("_HeightTex", mapInfo.heightMap);
+        mapMaterial.SetFloat("_MapSizeMeters", mapInfo.mapSize);
+        mapMaterial.SetFloat("_HeightMin", mapInfo.minHeight);
+        mapMaterial.SetFloat("_HeightMax", mapInfo.maxHeight);
+        mapImage.material = mapMaterial;
         mapImage.texture = mapInfo.colorMap; // mapinfo의 colormap을 RawImage의 텍스쳐로 사용한다.
         
         BuildMarkers();
         ApplyZoom();
+    }
+
+    void OnDestroy()
+    {
+        if (mapMaterial != null) Destroy(mapMaterial);
     }
 
     void Update()

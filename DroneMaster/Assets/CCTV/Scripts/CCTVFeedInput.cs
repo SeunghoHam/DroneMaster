@@ -28,6 +28,7 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
         if (!dragging && Vector2.Distance(pointerDownPosition, eventData.position) >= dragThreshold)
         {
             dragging = true;
+            eventData.eligibleForClick = false;
         }
 
         if (dragging && monitor != null)
@@ -41,6 +42,9 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        // The input module sends pointer-up before click, while its drag flag is still set.
+        if (eventData.dragging) return;
+
         DoubleClickEvent doubleClick = GetComponentInParent<DoubleClickEvent>();
         if (doubleClick != null) doubleClick.HandlePointerClick(eventData);
     }

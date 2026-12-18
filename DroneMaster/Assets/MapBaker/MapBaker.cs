@@ -41,23 +41,31 @@ public class MapBaker : MonoBehaviour
             Debug.LogWarning("[MapBaker] Play 모드에서 Bake Map을 실행하세요.", this);
             return;
         }
-        if (mapSize <= 0f || resolution < 16 || topY <= bottomY)
+        if (!float.IsFinite(mapSize) || !float.IsFinite(topY) || !float.IsFinite(bottomY) ||
+            !float.IsFinite(noHitHeight) || mapSize <= 0f || resolution < 16 || topY <= bottomY)
         {
-            Debug.LogError("[MapBaker] mapSize, resolution, topY/bottomY 설정을 확인하세요.", this);
+            Debug.LogError("[MapBaker] mapSize, resolution, topY/bottomY, noHitHeight 설정을 확인하세요.", this);
             return;
         }
 
-        var color = CaptureColor();
         var height = CaptureHeight(out float minHeight, out float maxHeight);
-        if (color == null || height == null)
+        if (height == null) return;
+
+        Texture2D color = null;
+        try
+        {
+            color = CaptureColor();
+            if (color != null) Save(color, height, minHeight, maxHeight);
+        }
+        finally
         {
             if (color != null) Destroy(color);
-            if (height != null) Destroy(height);
-            return;
+#if UNITY_EDITOR
+            if (!EditorUtility.IsPersistent(height)) Destroy(height);
+#else
+            Destroy(height);
+#endif
         }
-        Save(color, height, minHeight, maxHeight);
-        Destroy(color);
-        // The height texture becomes a project asset in Save and must remain alive there.
     }
 
 
@@ -88,14 +96,17 @@ public class MapBaker : MonoBehaviour
             wrapMode = TextureWrapMode.Clamp,
             antiAliasing = 1
         };
-        target.Create();
-        camera.targetTexture = target;
-
         var oldActive = RenderTexture.active;
         var oldRotation = sun != null ? sun.transform.rotation : Quaternion.identity;
         var oldShadows = sun != null ? sun.shadows : LightShadows.None;
         try
         {
+            if (!target.Create())
+            {
+                Debug.LogError("[MapBaker] 색상 캡처용 텍스처를 생성할 수 없습니다.", this);
+                return null;
+            }
+            camera.targetTexture = target;
             if (sun != null)
             {
                 sun.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
@@ -138,7 +149,9 @@ public class MapBaker : MonoBehaviour
         var camera = cameraObject.AddComponent<Camera>();
         SetupCamera(camera);
         camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color(noHitHeight, 0f, 0f, 1f);
+        // Reserve a value outside the clip volume so flat ground at noHitHeight still counts.
+        float skyHeight = bottomY - 1f;
+        camera.backgroundColor = new Color(skyHeight, 0f, 0f, 1f);
         camera.allowHDR = false;
         camera.allowMSAA = false;
         camera.depthTextureMode = DepthTextureMode.Depth;
@@ -150,7 +163,7 @@ public class MapBaker : MonoBehaviour
         additional.requiresColorTexture = false;
 
         var capture = cameraObject.AddComponent<MapHeightCaptureCamera>();
-        capture.noHitHeight = noHitHeight;
+        capture.noHitHeight = skyHeight;
         capture.didCapture = false;
 
         var descriptor = new RenderTextureDescriptor(resolution, resolution)
@@ -168,16 +181,19 @@ public class MapBaker : MonoBehaviour
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp
         };
-        target.Create();
-        camera.targetTexture = target;
-
         var oldActive = RenderTexture.active;
         try
         {
+            if (!target.Create() || target.graphicsFormat != GraphicsFormat.R32_SFloat)
+            {
+                Debug.LogError("[MapBaker] RFloat 높이 캡처용 텍스처를 생성할 수 없습니다.", this);
+                return null;
+            }
+            camera.targetTexture = target;
             camera.Render();
             if (!capture.didCapture)
             {
-                Debug.LogError("[MapBaker] MapHeightCaptureFeature가 실행되지 않았습니다. 메뉴 Tools > Map > Create Map Scene Setup으로 URP Renderer 설정을 추가하세요.", this);
+                Debug.LogError("[MapBaker] 높이 캡처에 실패했습니다. URP Renderer의 MapHeightCaptureFeature와 셰이더 컴파일 오류를 확인하세요.", this);
                 return null;
             }
 
@@ -187,13 +203,31 @@ public class MapBaker : MonoBehaviour
                 name = "MapHeight"
             };
             result.ReadPixels(new Rect(0, 0, resolution, resolution), 0, 0);
-            result.Apply(false, false);
             var pixels = result.GetPixelData<float>(0);
+            bool hasSurface = false;
             for (int i = 0; i < pixels.Length; i++)
             {
-                minHeight = Mathf.Min(minHeight, pixels[i]);
-                maxHeight = Mathf.Max(maxHeight, pixels[i]);
+                float y = pixels[i];
+                if (y == skyHeight)
+                    pixels[i] = y = noHitHeight;
+                else if (y >= bottomY && y <= topY)
+                    hasSurface = true;
+                else
+                {
+                    Debug.LogError($"[MapBaker] 잘못된 높이 값({y})이 감지되어 저장을 취소했습니다.", this);
+                    Destroy(result);
+                    return null;
+                }
+                minHeight = Mathf.Min(minHeight, y);
+                maxHeight = Mathf.Max(maxHeight, y);
             }
+            if (!hasSurface)
+            {
+                Debug.LogError("[MapBaker] 캡처된 지형이 없어 저장을 취소했습니다. 캡처 범위와 레이어를 확인하세요.", this);
+                Destroy(result);
+                return null;
+            }
+            result.Apply(false, false);
             return result;
         }
         finally
@@ -248,8 +282,16 @@ public class MapBaker : MonoBehaviour
         importer.maxTextureSize = Mathf.Max(32, resolution);
         importer.SaveAndReimport();
 
-        AssetDatabase.DeleteAsset(heightPath);
-        AssetDatabase.CreateAsset(heightTexture, heightPath);
+        var existingHeight = AssetDatabase.LoadAssetAtPath<Texture2D>(heightPath);
+        if (existingHeight == null)
+            AssetDatabase.CreateAsset(heightTexture, heightPath);
+        else
+        {
+            // Keep the existing asset's GUID and any references held by open map views.
+            EditorUtility.CopySerialized(heightTexture, existingHeight);
+            EditorUtility.SetDirty(existingHeight);
+            AssetDatabase.SaveAssetIfDirty(existingHeight);
+        }
         var info = AssetDatabase.LoadAssetAtPath<MapInfo>(infoPath);
         if (info == null)
         {
@@ -263,12 +305,10 @@ public class MapBaker : MonoBehaviour
         info.colorMap = AssetDatabase.LoadAssetAtPath<Texture2D>(colorPath);
         info.heightMap = AssetDatabase.LoadAssetAtPath<Texture2D>(heightPath);
         EditorUtility.SetDirty(info);
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
+        AssetDatabase.SaveAssetIfDirty(info);
         Debug.Log($"[MapBaker] 완료: Y {minHeight:F1}m ~ {maxHeight:F1}m → {outputFolder}", this);
 #else
         Debug.LogError("[MapBaker] 에디터에서만 에셋으로 저장할 수 있습니다.", this);
-        Destroy(heightTexture);
 #endif
     }
 }

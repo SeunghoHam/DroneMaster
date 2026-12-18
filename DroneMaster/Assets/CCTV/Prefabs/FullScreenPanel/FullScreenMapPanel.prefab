@@ -33,6 +33,7 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1665259623059740407}
+  - {fileID: 9116796362359121035}
   m_Father: {fileID: 5825880030364487303}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -106,7 +107,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MapView
   mapInfo: {fileID: 11400000, guid: a57b04422a53f6040a8bedf695ae5ce7, type: 2}
   mapImage: {fileID: 3766315002671075573}
-  viewport: {fileID: 5825880030364487303}
+  viewport: {fileID: 3841358760439595432}
   minZoom: 1
   maxZoom: 6
 --- !u!1 &798643192413859980
@@ -361,7 +362,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 0}
+    m_Font: {fileID: 12800000, guid: d254651abf361224b9af9a7915edb274, type: 3}
     m_FontSize: 16
     m_FontStyle: 1
     m_BestFit: 0
@@ -1099,7 +1100,6 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3841358760439595432}
-  - {fileID: 9116796362359121035}
   m_Father: {fileID: 4158802224797138495}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -1144,7 +1144,7 @@ RectTransform:
   - {fileID: 36425570617387688}
   - {fileID: 7684146018115952248}
   - {fileID: 1651738395211868788}
-  m_Father: {fileID: 5825880030364487303}
+  m_Father: {fileID: 3841358760439595432}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
@@ -1171,7 +1171,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1344c3c82d62a2a41a3576d8abb8e3ea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RawImage
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 2100000, guid: 5e2bca1cb908d354e8b40cce9e8b19ce, type: 2}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}

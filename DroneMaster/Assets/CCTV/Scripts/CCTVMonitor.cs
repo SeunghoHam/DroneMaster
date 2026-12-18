@@ -90,7 +90,7 @@ public class CCTVMonitor : MonoBehaviour
 
         CCTVRangeInMap rangeInMap = canvas.GetComponent<CCTVRangeInMap>();
         if (rangeInMap != null)
-            rangeInMap.Initialize(cameras, new[] { dashboardMapView, fullscreenMapView });
+            rangeInMap.Initialize(cameras);
     }
 
     private void Start()

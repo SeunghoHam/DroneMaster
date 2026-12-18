@@ -11,14 +11,18 @@ namespace WarSim.Radar
         [SerializeField] RectTransform sweepImage;                 // Radar_SweepWedge 이미지
         [SerializeField, Min(0.1f)] float secondsPerRevolution = 4f;
 
-        public float SecondsPerRevolution => secondsPerRevolution;
+        public float SecondsPerRevolution
+        {
+            get => secondsPerRevolution;
+            internal set => secondsPerRevolution = Mathf.Max(0.1f, value);
+        }
         public float AngleDeg { get; private set; }
         public float PrevAngleDeg { get; private set; }
 
         public void Initialize(RectTransform image, float revolutionSeconds = 4f)
         {
             sweepImage = image;
-            secondsPerRevolution = Mathf.Max(0.1f, revolutionSeconds);
+            SecondsPerRevolution = revolutionSeconds;
         }
 
         void Update()

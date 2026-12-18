@@ -122,7 +122,8 @@ public class CCTVPanel : MonoBehaviour
         titleRect.offsetMax = new Vector2(-36f, 0f);
         titleLabel = titleObject.GetComponent<Text>();
         if (titleLabel == null) titleLabel = titleObject.AddComponent<Text>();
-        //if (titleLabel.font == null) titleLabel.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        if (titleLabel.font == null)
+            titleLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         titleLabel.fontSize = 16;
         titleLabel.fontStyle = FontStyle.Bold;
         titleLabel.color = new Color(0.86f, 0.93f, 0.96f, 1f);

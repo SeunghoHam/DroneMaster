@@ -34,6 +34,7 @@ namespace WarSim.Radar
         readonly Dictionary<RadarTrackable, RadarBlip> blips = new Dictionary<RadarTrackable, RadarBlip>();
         readonly List<RadarTrackable> stale = new List<RadarTrackable>();
 
+        public float DisplayRangeMeters { get => displayRangeMeters; internal set => displayRangeMeters = Mathf.Max(1f, value); }
         public float JammingDb { get => jammingDb; set => jammingDb = Mathf.Clamp(value, 0f, 40f); }
         public float RangeScale => Mathf.Pow(10f, -jammingDb / 40f);
 
@@ -50,7 +51,7 @@ namespace WarSim.Radar
             blipPrefab = blipTemplate;
             noiseImage = noise;
             alertSectors = sectors;
-            displayRangeMeters = Mathf.Max(1f, rangeMeters);
+            DisplayRangeMeters = rangeMeters;
         }
 
         public void SetSectorAlert(int directionIndex, Color color, float alpha = 0.6f)

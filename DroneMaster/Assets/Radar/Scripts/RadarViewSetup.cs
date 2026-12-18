@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace WarSim.Radar
 {
-    /// <summary>Builds the radar display layers from Assets/Radar/Resources at runtime.</summary>
+    /// <summary>Fits the prefab radar to its panel, building the layers only when absent.</summary>
     [RequireComponent(typeof(RawImage))]
     public class RadarViewSetup : MonoBehaviour
     {
@@ -31,14 +31,23 @@ namespace WarSim.Radar
         private void Awake()
         {
             Controller = GetComponent<RadarController>();
-            BuildRadar();
+            radarRoot = transform.Find("RadarRoot") as RectTransform;
+            if (radarRoot == null)
+                BuildRadar();
+            else
+            {
+                // Prefabs already wire the plot, blip template, sectors and sweep image.
+                if (Controller != null) Controller.DisplayRangeMeters = displayRangeMeters;
+                if (radarRoot.TryGetComponent(out RadarSweep sweep))
+                    sweep.SecondsPerRevolution = secondsPerRevolution;
+            }
+
+            SetJamming(jammingDb);
+            FitToView();
         }
 
         private void BuildRadar()
         {
-            Transform existing = transform.Find("RadarRoot");
-            if (existing != null) return;
-
             radarRoot = CreateRect("RadarRoot", transform, Vector2.one * diameter, false);
             radarRoot.anchorMin = radarRoot.anchorMax = new Vector2(0.5f, 0.5f);
             radarRoot.anchoredPosition = Vector2.zero;
@@ -72,8 +81,6 @@ namespace WarSim.Radar
 
             if (Controller == null) Controller = gameObject.AddComponent<RadarController>();
             Controller.Initialize(blips, sweep, blipTemplate, noise, sectors, displayRangeMeters);
-            Controller.JammingDb = jammingDb;
-            FitToView();
         }
 
         private void LateUpdate()
@@ -83,14 +90,13 @@ namespace WarSim.Radar
 
         private void FitToView()
         {
-            RectTransform parentRect = (RectTransform)transform;
-            float fitDiameter = Mathf.Min(diameter, parentRect.rect.width, parentRect.rect.height);
-            fitDiameter = Mathf.Max(64f, fitDiameter);
+            Rect bounds = ((RectTransform)transform).rect;
+            float fitDiameter = Mathf.Max(0f, Mathf.Min(diameter, Mathf.Min(bounds.width, bounds.height)));
             if (Mathf.Approximately(lastAppliedDiameter, fitDiameter)) return;
             lastAppliedDiameter = fitDiameter;
             radarRoot.sizeDelta = Vector2.one * fitDiameter;
 
-            float ratio = fitDiameter / diameter;
+            float ratio = fitDiameter / Mathf.Max(1f, diameter);
             for (int i = 0; i < radarRoot.childCount; i++)
             {
                 RectTransform child = radarRoot.GetChild(i) as RectTransform;

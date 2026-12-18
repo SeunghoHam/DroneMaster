@@ -16,7 +16,6 @@ Shader "Hidden/Map/WorldHeightCapture"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/GlobalSamplers.hlsl"
 
             TEXTURE2D_X(_MapCameraDepth);
-            SAMPLER(sampler_PointClamp);
             float _MapNoHitHeight;
 
             struct HeightVaryings

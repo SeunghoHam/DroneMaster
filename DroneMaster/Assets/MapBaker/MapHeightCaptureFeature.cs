@@ -29,6 +29,13 @@ public sealed class MapHeightCaptureFeature : ScriptableRendererFeature
         if (material == null || pass == null) return;
         var capture = renderingData.cameraData.camera.GetComponent<MapHeightCaptureCamera>();
         if (capture == null) return;
+        if (heightShader == null || !heightShader.isSupported || material.passCount == 0) return;
+#if UNITY_EDITOR
+        // This is a one-shot readback. A pending/error shader must never count as a capture.
+        UnityEditor.ShaderUtil.CompilePass(material, 0, true);
+        if (UnityEditor.ShaderUtil.ShaderHasError(heightShader) ||
+            !UnityEditor.ShaderUtil.IsPassCompiled(material, 0)) return;
+#endif
         pass.Setup(material, capture);
         renderer.EnqueuePass(pass);
     }
