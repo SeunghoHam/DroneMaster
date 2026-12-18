@@ -1,0 +1,346 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// 지도 패널에 붙이는 스크립트.
+///
+/// 하이어라키:
+///   Canvas
+///   └ MapPanel   (투명 Image(Raycast Target 켬) + RectMask2D + MapView)
+///      └ Content (RawImage + MapDisplay 머티리얼, 앵커/피벗 모두 중앙, 크기 예: 1024x1024)
+///         └ (마커 UI는 실행 시 자동 생성)
+///
+/// 필요: 씬에 EventSystem 1개.
+/// </summary>
+public class MapView : MonoBehaviour, IDragHandler
+{
+    const float MapContentDimension = 1080f;
+
+    [SerializeField] MapInfo mapInfo; // Play -> Bake 후 직접연결 필요함
+    [SerializeField] UnityEngine.UI.RawImage mapImage;   // Content 오브젝트의 RawImage
+    [SerializeField] RectTransform viewport;             // 비워 두면 이 오브젝트 자신
+    [SerializeField] float minZoom = 1f;
+    [SerializeField] float maxZoom = 4f;
+
+    class Entry
+    {
+        public MapMarker marker;
+        public RectTransform root;
+        public RectTransform[] parts; // 겹침 판정에 쓸 사각형들(아이콘, 라벨)
+        public bool visibleByZoom;
+    }
+
+    readonly List<Entry> entries = new List<Entry>();
+    static readonly Vector3[] corners = new Vector3[4];
+
+    RectTransform content;
+    float zoom = 1f;
+    float canvasScale = 1f;
+    bool interactionEnabled;
+
+    public RectTransform ContentRect => content;
+    public MapInfo Info => mapInfo;
+
+    public void SetViewport(RectTransform newViewport)
+    {
+        if (newViewport == null) return;
+        viewport = newViewport;
+        if (content != null) ConfigureViewport();
+    }
+
+    public Vector2 WorldToContentPosition(Vector3 worldPosition)
+    {
+        if (content == null || mapInfo == null) return Vector2.zero;
+        Vector2 uv = mapInfo.WorldToUV(worldPosition);
+        return (uv - new Vector2(0.5f, 0.5f)) * content.rect.size;
+    }
+
+    public void SetInteractionEnabled(bool enabled)
+    {
+        interactionEnabled = enabled;
+        if (content != null) ApplyZoom();
+    }
+
+    void Awake()
+    {
+        if (viewport == null) viewport = (RectTransform)transform;
+    }
+
+    void Start()
+    {
+        if (mapInfo == null || mapImage == null)
+        {
+            Debug.LogError("[MapView] Map Info 에 MapInfo 에셋을, Map Image 에 Content의 RawImage를 연결하세요.", this);
+            enabled = false;
+            return;
+        }
+        if (mapInfo.heightMap == null || mapInfo.colorMap == null || mapInfo.mapSize <= 0f)
+        {
+            Debug.LogError("[MapView] MapInfo 에셋에 베이크된 색상/높이 텍스처와 올바른 지도 크기가 필요합니다.", this);
+            enabled = false;
+            return;
+        }
+        if (mapImage.material == null)
+        {
+            Debug.LogError("[MapView] RawImage에 Game/MapDisplay 쉐이더 머티리얼을 연결하세요.", mapImage);
+            enabled = false;
+            return;
+        }
+        content = mapImage.rectTransform;
+        if (viewport == null) viewport = (RectTransform)transform;
+        ConfigureViewport();
+        var canvas = GetComponentInParent<Canvas>();
+        if (canvas != null) canvasScale = canvas.rootCanvas.scaleFactor;
+
+        // 머티리얼 인스턴스를 만들어 베이크 결과를 연결 (원본 머티리얼 보호)
+        var mat = new Material(mapImage.material);
+        mat.SetTexture("_HeightTex", mapInfo.heightMap);
+        mat.SetFloat("_MapSizeMeters", mapInfo.mapSize);
+        mat.SetFloat("_HeightMin", mapInfo.minHeight);
+        mat.SetFloat("_HeightMax", mapInfo.maxHeight);
+        mapImage.material = mat;
+        mapImage.texture = mapInfo.colorMap; // mapinfo의 colormap을 RawImage의 텍스쳐로 사용한다.
+        
+        BuildMarkers();
+        ApplyZoom();
+    }
+
+    void Update()
+    {
+        // Poll the Input System directly so wheel zoom does not depend on Scroll EventSystem routing.
+        if (!interactionEnabled || content == null || viewport == null || Mouse.current == null) return;
+        float scroll = Mouse.current.scroll.ReadValue().y;
+        if (Mathf.Abs(scroll) < 0.01f) return;
+
+        var canvas = viewport.GetComponentInParent<Canvas>()?.rootCanvas;
+        Camera eventCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+        Vector2 pointer = Mouse.current.position.ReadValue();
+        if (RectTransformUtility.RectangleContainsScreenPoint(viewport, pointer, eventCamera))
+            ZoomAt(pointer, Mathf.Sign(scroll), eventCamera);
+    }
+
+    void ConfigureViewport()
+    {
+        // Keep the viewport at its dashboard cell size; only the map content is enlarged.
+        content.SetParent(viewport, false);
+        content.anchorMin = content.anchorMax = new Vector2(0.5f, 0.5f);
+        content.pivot = new Vector2(0.5f, 0.5f);
+        content.anchoredPosition = Vector2.zero;
+        content.localScale = Vector3.one;
+        RefreshViewportSize();
+    }
+
+    public void RefreshViewportSize()
+    {
+        if (content == null || viewport == null) return;
+        Canvas.ForceUpdateCanvases();
+        float mapDimension = Mathf.Min(viewport.rect.width, viewport.rect.height);
+        content.sizeDelta = Vector2.one * Mathf.Min(MapContentDimension, mapDimension);
+        RefreshMarkerPositions();
+        ApplyZoom();
+    }
+
+    public void ResetView()
+    {
+        zoom = 1f;
+        if (content == null)
+        {
+         //   Debug.LogError("ResetView Return. Content is null");
+
+            return;
+        }
+
+
+        Debug.Log("[MapView] - ResetView");
+        content.localScale = Vector3.one;
+        content.anchoredPosition = Vector2.zero;
+        ApplyZoom();
+    }
+
+    void RefreshMarkerPositions()
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.marker == null || entry.root == null) continue;
+            Vector2 uv = mapInfo.WorldToUV(entry.marker.transform.position);
+            entry.root.anchoredPosition = (uv - new Vector2(0.5f, 0.5f)) * content.rect.size;
+        }
+    }
+
+    // ───────────────────── 마커 UI 생성 ─────────────────────
+    void BuildMarkers()
+    {
+        // 순회하며 mapInfo.WorldTOUV(월드위치)로 지도 위 좌표를 계산하고 UI를 생성.
+        foreach (var m in MapMarker.All)
+        {
+            if (m == null) continue;
+            Vector2 uv = mapInfo.WorldToUV(m.transform.position);
+            if (uv.x < 0f || uv.x > 1f || uv.y < 0f || uv.y > 1f) continue;
+            // Content의 피벗이 중앙이므로 (uv - 0.5) * 크기 가 로컬 위치
+            Vector2 pos = (uv - new Vector2(0.5f, 0.5f)) * content.rect.size;
+
+            var root = new GameObject(m.displayName + "_Marker", typeof(RectTransform)).GetComponent<RectTransform>();
+            root.SetParent(content, false);
+            root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+            root.pivot = new Vector2(0.5f, 0.5f);
+            root.anchoredPosition = pos;
+            root.sizeDelta = m.iconSize;
+
+            var parts = new List<RectTransform>();
+
+            if (m.kind == MapMarker.Kind.Landmark && m.icon != null)
+            {
+                var iconImg = new GameObject("Icon", typeof(RectTransform), typeof(UnityEngine.UI.Image))
+                    .GetComponent<UnityEngine.UI.Image>();
+                iconImg.transform.SetParent(root, false);
+                var ir = iconImg.rectTransform;
+                ir.anchorMin = Vector2.zero; ir.anchorMax = Vector2.one;
+                ir.offsetMin = ir.offsetMax = Vector2.zero;
+                iconImg.sprite = m.icon;
+                iconImg.preserveAspect = true;
+                iconImg.raycastTarget = false;   // 지도 드래그/스크롤을 가로막지 않게
+                parts.Add(ir);
+            }
+
+            parts.Add(CreateLabel(root, m, uv));
+
+            entries.Add(new Entry { marker = m, root = root, parts = parts.ToArray(), visibleByZoom = true });
+        }
+
+        // 우선순위가 높은 마커부터 처리하도록 한 번만 정렬
+        entries.Sort((a, b) => b.marker.priority.CompareTo(a.marker.priority));
+    }
+
+    RectTransform CreateLabel(RectTransform parent, MapMarker m, Vector2 uv)
+    {
+        string text = m.displayName;
+        if (m.kind == MapMarker.Kind.Landmark && m.showAltitude)
+        {
+            // 베이크된 높이 맵에서 그 지점의 실제 표고를 읽는다
+            float alt = mapInfo.heightMap.GetPixelBilinear(uv.x, uv.y).r;
+            //text += "\n<size=70%>해발 " + Mathf.RoundToInt(alt) + "m</size>"; TODO : 한글문제 해결하기
+            text += "\n<size=70%>Height " + Mathf.RoundToInt(alt) + "m</size> Mapview.129";
+        }
+
+        var label = new GameObject("Label", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+        label.transform.SetParent(parent, false);
+        label.text = text;
+        if (m.fontAsset != null) label.font = m.fontAsset;
+        label.fontSize = m.fontSize;
+        label.color = m.textColor;
+        label.fontStyle = m.overrideDefaultFontStyle
+            ? m.fontStyle
+            : (m.kind == MapMarker.Kind.Region ? FontStyles.Bold : FontStyles.Normal);
+        label.characterSpacing = m.characterSpacing;
+        label.alignment = TextAlignmentOptions.Center;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.raycastTarget = false;
+        label.outlineWidth = m.outlineWidth;
+        label.outlineColor = m.outlineColor;
+
+        var rt = label.rectTransform;
+        if (m.kind == MapMarker.Kind.Region)
+        {
+            label.fontSize = m.fontSize * 1.6f;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+        }
+        else
+        {
+            // 아이콘 바로 아래에 붙인다
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -2f);
+        }
+        rt.sizeDelta = label.GetPreferredValues();
+        return rt;
+    }
+
+    // ───────────────────── 확대 / 이동 ─────────────────────
+    void ZoomAt(Vector2 screenPosition, float direction, Camera eventCamera)
+    {
+        if (direction == 0f) return;
+        float newZoom = Mathf.Clamp(zoom * Mathf.Pow(1.15f, direction), minZoom, maxZoom);
+        if (Mathf.Approximately(newZoom, zoom)) return;
+
+        // Convert the pointer into viewport coordinates relative to the map's center.
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                viewport, screenPosition, eventCamera, out Vector2 pointerInViewport)) return;
+        pointerInViewport -= viewport.rect.center;
+
+        // Keep the same map coordinate under the pointer while only Content changes scale.
+        Vector2 mapPointUnderPointer = (pointerInViewport - content.anchoredPosition) / zoom;
+        zoom = newZoom;
+        content.localScale = Vector3.one * zoom;
+        content.anchoredPosition = pointerInViewport - mapPointUnderPointer * zoom;
+
+        ApplyZoom();
+    }
+
+    public void OnDrag(PointerEventData e)
+    {
+        if (!interactionEnabled || content == null) return;
+        content.anchoredPosition += e.delta / canvasScale;
+        ClampPan();
+    }
+
+    void ApplyZoom()
+    {
+        content.localScale = Vector3.one * zoom;
+        ClampPan();
+
+        // 1) 마커 크기를 1/zoom으로 되돌려 화면에서 항상 같은 크기로, 배율 범위 밖이면 숨김
+        foreach (var e in entries)
+        {
+            e.root.localScale = Vector3.one / zoom;
+            e.visibleByZoom = zoom >= e.marker.minZoom && zoom <= e.marker.maxZoom;
+            e.root.gameObject.SetActive(interactionEnabled && e.visibleByZoom);
+        }
+
+        // 2) 우선순위 순으로 훑으며, 이미 표시된 마커와 겹치면 숨김
+        var taken = new List<Rect>();
+        foreach (var e in entries)
+        {
+            if (!e.visibleByZoom) continue;
+            Rect r = UnionWorldRect(e.parts);
+            bool overlapped = false;
+            foreach (var t in taken)
+            {
+                if (t.Overlaps(r)) { overlapped = true; break; }
+            }
+            if (overlapped) e.root.gameObject.SetActive(false);
+            else taken.Add(r);
+        }
+    }
+
+    void ClampPan()
+    {
+        // 지도가 패널 밖으로 완전히 벗어나지 않게 제한
+        Vector2 maxOffset = Vector2.Max(
+            content.rect.size * 0.5f * zoom - viewport.rect.size * 0.5f, Vector2.zero);
+        Vector2 p = content.anchoredPosition;
+        content.anchoredPosition = new Vector2(
+            Mathf.Clamp(p.x, -maxOffset.x, maxOffset.x),
+            Mathf.Clamp(p.y, -maxOffset.y, maxOffset.y));
+    }
+
+    static Rect UnionWorldRect(RectTransform[] parts)
+    {
+        Rect result = default;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i].GetWorldCorners(corners);
+            Rect r = Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+            result = i == 0 ? r : Rect.MinMaxRect(
+                Mathf.Min(result.xMin, r.xMin), Mathf.Min(result.yMin, r.yMin),
+                Mathf.Max(result.xMax, r.xMax), Mathf.Max(result.yMax, r.yMax));
+        }
+        return result;
+    }
+}
