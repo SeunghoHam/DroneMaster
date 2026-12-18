@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,7 +13,7 @@ public class CCTVPanel : MonoBehaviour
     public Color frameColor = new Color(0.04f, 0.09f, 0.13f, 1f);
 
     private RectTransform body;
-    private Text titleLabel;
+    private TextMeshProUGUI titleLabel;
     private Image iconImage;
     private CCTVMonitor monitor;
     private Camera sourceCamera;
@@ -35,20 +36,17 @@ public class CCTVPanel : MonoBehaviour
         EnsureVisuals();
     }
 
-    /// <summary>
-    /// 이미지 할당에 Spirte가 존재할때만 할당
-    /// </summary>
-    /// <param name="owner"></param>
-    /// <param name="type"></param>
-    /// <param name="title"></param>
-    /// <param name="icon"></param>
-    /// <param name="camera"></param>
-    public void Configure(CCTVMonitor owner, PanelType type, string title, Sprite icon, Camera camera = null)
+    public void Configure(CCTVMonitor owner, PanelType type, string title, Sprite icon,
+        CCTVPanelLayoutController.TitleStyle style, Camera camera = null)
     {
         monitor = owner;
         panelType = type;
         sourceCamera = camera;
         EnsureVisuals();
+        if (style.font != null) titleLabel.font = style.font;
+        titleLabel.color = style.color;
+        titleLabel.enableAutoSizing = false;
+        titleLabel.fontSize = style.fontSize;
         titleLabel.text = title;
         if (icon != null) iconImage.sprite = icon;
         iconImage.enabled = iconImage.sprite != null;
@@ -113,13 +111,14 @@ public class CCTVPanel : MonoBehaviour
         Transform existingTitle = headerRect.Find("Title");
         GameObject titleObject = existingTitle != null
             ? existingTitle.gameObject
-            : new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            : new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
         RectTransform titleRect = titleObject.GetComponent<RectTransform>();
         if (existingTitle == null) titleRect.SetParent(headerRect, false);
         titleRect.anchorMin = Vector2.zero;
         titleRect.anchorMax = Vector2.one;
         titleRect.offsetMin = new Vector2(10f, 0f);
         titleRect.offsetMax = new Vector2(-36f, 0f);
+<<<<<<< Updated upstream
         titleLabel = titleObject.GetComponent<Text>();
         if (titleLabel == null) titleLabel = titleObject.AddComponent<Text>();
         if (titleLabel.font == null)
@@ -128,6 +127,13 @@ public class CCTVPanel : MonoBehaviour
         titleLabel.fontStyle = FontStyle.Bold;
         titleLabel.color = new Color(0.86f, 0.93f, 0.96f, 1f);
         titleLabel.alignment = TextAnchor.MiddleLeft;
+=======
+        titleLabel = titleObject.GetComponent<TextMeshProUGUI>();
+        if (titleLabel == null) titleLabel = titleObject.AddComponent<TextMeshProUGUI>();
+        titleLabel.alignment = TextAlignmentOptions.MidlineLeft;
+        titleLabel.textWrappingMode = TextWrappingModes.NoWrap;
+        titleLabel.overflowMode = TextOverflowModes.Ellipsis;
+>>>>>>> Stashed changes
         titleLabel.raycastTarget = false;
         if (string.IsNullOrEmpty(titleLabel.text)) titleLabel.text = "PANEL";
 

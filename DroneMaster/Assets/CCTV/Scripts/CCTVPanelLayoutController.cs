@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,6 +12,17 @@ public class CCTVPanelLayoutController : MonoBehaviour
         "MAP & TACTICAL TERRAIN", "CCTV 01 - NORTH", "CCTV 02 - WEST", "CCTV 03 - EAST",
         "CCTV 04 - SOUTH", "SOUND SENSE", "OPERATOR", "STATUS", "MAIN TACTICAL RADAR"
     };
+
+    [System.Serializable]
+    public sealed class TitleStyle
+    {
+        public TMP_FontAsset font;
+        public Color color = new Color(0.86f, 0.93f, 0.96f, 1f);
+        [Min(1f)] public float fontSize = 16f;
+    }
+
+    [SerializeField] private TitleStyle panelTitleStyle = new TitleStyle();
+    [SerializeField] private TitleStyle fullScreenPanelTitleStyle = new TitleStyle();
 
     [Header("Panel Header Icons")]
     public Sprite mapIcon;
@@ -96,7 +108,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
         }
 
         Sprite icon = IconAt(titleIndex);
-        panel.Configure(monitor, type, DisplayTitle(titleIndex), icon, camera);
+        panel.Configure(monitor, type, DisplayTitle(titleIndex), icon, panelTitleStyle, camera);
         DoubleClickEvent doubleClick = panel.GetComponent<DoubleClickEvent>();
         if (doubleClick == null) doubleClick = panel.gameObject.AddComponent<DoubleClickEvent>();
         doubleClick.Initialize(monitor, panel);
@@ -117,7 +129,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
             CCTVPanel.PanelType type = TypeFromPanelName(panel.gameObject.name, fallbackType);
             int panelTitleIndex = type == CCTVPanel.PanelType.CCTV ? 1 : TitleIndexFor(type, titleIndex);
             Sprite icon = IconAt(panelTitleIndex);
-            panel.Configure(monitor, type, DisplayTitle(panelTitleIndex), icon);
+            panel.Configure(monitor, type, DisplayTitle(panelTitleIndex), icon, fullScreenPanelTitleStyle);
             DoubleClickEvent doubleClick = panel.GetComponent<DoubleClickEvent>();
             if (doubleClick == null) doubleClick = panel.gameObject.AddComponent<DoubleClickEvent>();
             doubleClick.Initialize(monitor, panel);
@@ -193,7 +205,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
             : null;
         if (canvas.fullscreenCCTVMainPanel != null)
             canvas.fullscreenCCTVMainPanel.Configure(monitor, CCTVPanel.PanelType.CCTV,
-                DisplayTitle(cameraIndex + 1), IconAt(cameraIndex + 1), camera);
+                DisplayTitle(cameraIndex + 1), IconAt(cameraIndex + 1), fullScreenPanelTitleStyle, camera);
 
         RawImage mainView = canvas.fullscreenCCTVMainView;
         if (mainView == null && canvas.fullscreenCCTVMainPanel != null)

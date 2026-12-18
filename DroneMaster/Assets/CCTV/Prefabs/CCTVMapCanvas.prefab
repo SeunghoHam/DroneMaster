@@ -198,6 +198,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6b8fa28ba55245ad9e941add018d593d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CCTVPanelLayoutController
+  panelTitleStyle:
+    font: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+    color: {r: 0.86, g: 0.93, b: 0.96, a: 1}
+    fontSize: 16
+  fullScreenPanelTitleStyle:
+    font: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+    color: {r: 0.86, g: 0.93, b: 0.96, a: 1}
+    fontSize: 16
   panelTitles:
   - MAP & TACTICAL TERRAIN
   - CCTV 01 - NORTH
@@ -1102,7 +1110,7 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8462982338305383495, guid: 26b96cab4af669740ae705f71c1612d0, type: 3}
-      propertyPath: m_Text
+      propertyPath: m_text
       value: 03 | CCTV 02 - WEST
       objectReference: {fileID: 0}
     - target: {fileID: 8626681877035249515, guid: 26b96cab4af669740ae705f71c1612d0, type: 3}

@@ -556,9 +556,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1270396629481140603}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
   m_Material: {fileID: 0}
   m_Color: {r: 0.86, g: 0.93, b: 0.96, a: 1}
   m_RaycastTarget: 0
@@ -567,6 +567,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
+<<<<<<< Updated upstream
   m_FontData:
     m_Font: {fileID: 12800000, guid: d254651abf361224b9af9a7915edb274, type: 3}
     m_FontSize: 16
@@ -581,6 +582,19 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 09 | MAIN TACTICAL RADAR
+=======
+  m_text: 09 | MAIN TACTICAL RADAR
+  m_fontAsset: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_sharedMaterial: {fileID: -3496465313515638682, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_fontColor: {r: 0.86, g: 0.93, b: 0.96, a: 1}
+  m_fontSize: 16
+  m_fontSizeBase: 16
+  m_enableAutoSizing: 0
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 512
+  m_TextWrappingMode: 0
+  m_overflowMode: 1
+>>>>>>> Stashed changes
 --- !u!1 &1429540403132646521
 GameObject:
   m_ObjectHideFlags: 0
@@ -1365,9 +1379,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 2789960438975341919}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
   m_Material: {fileID: 0}
   m_Color: {r: 0.86, g: 0.93, b: 0.96, a: 1}
   m_RaycastTarget: 0
@@ -1376,6 +1390,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
+<<<<<<< Updated upstream
   m_FontData:
     m_Font: {fileID: 12800000, guid: d254651abf361224b9af9a7915edb274, type: 3}
     m_FontSize: 16
@@ -1390,6 +1405,19 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 02 | CCTV 01 - NORTH
+=======
+  m_text: 02 | CCTV 01 - NORTH
+  m_fontAsset: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_sharedMaterial: {fileID: -3496465313515638682, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_fontColor: {r: 0.86, g: 0.93, b: 0.96, a: 1}
+  m_fontSize: 16
+  m_fontSizeBase: 16
+  m_enableAutoSizing: 0
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 512
+  m_TextWrappingMode: 0
+  m_overflowMode: 1
+>>>>>>> Stashed changes
 --- !u!1 &2903905225438172403
 GameObject:
   m_ObjectHideFlags: 0
@@ -3006,9 +3034,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 5953037075422221988}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
   m_Material: {fileID: 0}
   m_Color: {r: 0.86, g: 0.93, b: 0.96, a: 1}
   m_RaycastTarget: 0
@@ -3017,6 +3045,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
+<<<<<<< Updated upstream
   m_FontData:
     m_Font: {fileID: 12800000, guid: d254651abf361224b9af9a7915edb274, type: 3}
     m_FontSize: 16
@@ -3031,6 +3060,19 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 06 | SOUND SENSE
+=======
+  m_text: 06 | SOUND SENSE
+  m_fontAsset: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_sharedMaterial: {fileID: -3496465313515638682, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_fontColor: {r: 0.86, g: 0.93, b: 0.96, a: 1}
+  m_fontSize: 16
+  m_fontSizeBase: 16
+  m_enableAutoSizing: 0
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 512
+  m_TextWrappingMode: 0
+  m_overflowMode: 1
+>>>>>>> Stashed changes
 --- !u!1 &6086735428870485402
 GameObject:
   m_ObjectHideFlags: 0
@@ -4571,9 +4613,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 8749187924490629646}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
   m_Material: {fileID: 0}
   m_Color: {r: 0.86, g: 0.93, b: 0.96, a: 1}
   m_RaycastTarget: 0
@@ -4582,6 +4624,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
+<<<<<<< Updated upstream
   m_FontData:
     m_Font: {fileID: 12800000, guid: d254651abf361224b9af9a7915edb274, type: 3}
     m_FontSize: 16
@@ -4596,6 +4639,19 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 01 | MAP & TACTICAL TERRAIN
+=======
+  m_text: 01 | MAP & TACTICAL TERRAIN
+  m_fontAsset: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_sharedMaterial: {fileID: -3496465313515638682, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
+  m_fontColor: {r: 0.86, g: 0.93, b: 0.96, a: 1}
+  m_fontSize: 16
+  m_fontSizeBase: 16
+  m_enableAutoSizing: 0
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 512
+  m_TextWrappingMode: 0
+  m_overflowMode: 1
+>>>>>>> Stashed changes
 --- !u!1 &8754077161573430986
 GameObject:
   m_ObjectHideFlags: 0
