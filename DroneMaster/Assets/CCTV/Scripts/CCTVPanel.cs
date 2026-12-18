@@ -118,22 +118,11 @@ public class CCTVPanel : MonoBehaviour
         titleRect.anchorMax = Vector2.one;
         titleRect.offsetMin = new Vector2(10f, 0f);
         titleRect.offsetMax = new Vector2(-36f, 0f);
-<<<<<<< Updated upstream
-        titleLabel = titleObject.GetComponent<Text>();
-        if (titleLabel == null) titleLabel = titleObject.AddComponent<Text>();
-        if (titleLabel.font == null)
-            titleLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        titleLabel.fontSize = 16;
-        titleLabel.fontStyle = FontStyle.Bold;
-        titleLabel.color = new Color(0.86f, 0.93f, 0.96f, 1f);
-        titleLabel.alignment = TextAnchor.MiddleLeft;
-=======
         titleLabel = titleObject.GetComponent<TextMeshProUGUI>();
         if (titleLabel == null) titleLabel = titleObject.AddComponent<TextMeshProUGUI>();
         titleLabel.alignment = TextAlignmentOptions.MidlineLeft;
         titleLabel.textWrappingMode = TextWrappingModes.NoWrap;
         titleLabel.overflowMode = TextOverflowModes.Ellipsis;
->>>>>>> Stashed changes
         titleLabel.raycastTarget = false;
         if (string.IsNullOrEmpty(titleLabel.text)) titleLabel.text = "PANEL";
 

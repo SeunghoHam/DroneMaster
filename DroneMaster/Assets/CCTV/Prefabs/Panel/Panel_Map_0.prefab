@@ -1352,22 +1352,6 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-<<<<<<< Updated upstream
-  m_FontData:
-    m_Font: {fileID: 12800000, guid: d254651abf361224b9af9a7915edb274, type: 3}
-    m_FontSize: 16
-    m_FontStyle: 1
-    m_BestFit: 0
-    m_MinSize: 10
-    m_MaxSize: 40
-    m_Alignment: 4
-    m_AlignByGeometry: 0
-    m_RichText: 1
-    m_HorizontalOverflow: 0
-    m_VerticalOverflow: 0
-    m_LineSpacing: 1
-  m_Text: 01 | MAP & TACTICAL TERRAIN
-=======
   m_text: 01 | MAP & TACTICAL TERRAIN
   m_fontAsset: {fileID: 11400000, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
   m_sharedMaterial: {fileID: -3496465313515638682, guid: 4fc21f3dc26876642a006c9b689bb81f, type: 2}
@@ -1379,7 +1363,6 @@ MonoBehaviour:
   m_VerticalAlignment: 512
   m_TextWrappingMode: 0
   m_overflowMode: 1
->>>>>>> Stashed changes
 --- !u!1 &6341753178919094298
 GameObject:
   m_ObjectHideFlags: 0
