@@ -14,10 +14,7 @@ public class TestPlayer : MonoBehaviour
 
         inputHandler = GetComponent<DefenceInputHandler>();
     }
-    private void Start()
-    {
-       
-    }
+
     private void Update()
     {
         if (inputHandler == null) return;
@@ -25,7 +22,7 @@ public class TestPlayer : MonoBehaviour
         bool cancelPressed = inputHandler.m_CancelAction?.WasPressedThisFrame() == true;
         if (uiManager != null)
         {
-            bool inDroneSelect = !uiManager.IsCCTVActive;
+            bool inDroneSelect = uiManager.IsDroneActive;
             if (inputHandler.m_ToggleCanvasAction?.WasPressedThisFrame() == true ||
                 (inDroneSelect && cancelPressed))
             {
@@ -38,7 +35,7 @@ public class TestPlayer : MonoBehaviour
 
         if (cctvMonitor == null) return;
 
-        if (inputHandler.m_MapAction != null && inputHandler.m_MapAction.WasPressedThisFrame())
+        if (inputHandler.m_MapAction?.WasPressedThisFrame() == true)
             cctvMonitor.ToggleMap();
 
         if (cancelPressed)

@@ -36,23 +36,17 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler
     public EventType Type => eventType;
 
     public void Initialize(CCTVMonitor owner, Camera camera = null)
-    {
-        monitor = owner;
-        targetCamera = camera;
-        targetPanel = GetComponent<CCTVPanel>();
-        targetRect = GetComponent<RectTransform>();
-        lastClickTime = -1f;
-        AssignFullscreenPanels(owner != null ? owner.Canvas : null);
-        if (targetPanel != null)
-            eventType = EventTypeFor(targetPanel.Type);
-    }
+        => Initialize(owner, GetComponent<CCTVPanel>(), camera);
 
     public void Initialize(CCTVMonitor owner, CCTVPanel panel)
+        => Initialize(owner, panel, panel != null ? panel.SourceCamera : null);
+
+    private void Initialize(CCTVMonitor owner, CCTVPanel panel, Camera camera)
     {
         monitor = owner;
         targetPanel = panel;
-        targetCamera = panel != null ? panel.SourceCamera : null;
-        targetRect = GetComponent<RectTransform>();
+        targetCamera = camera;
+        targetRect = transform as RectTransform;
         lastClickTime = -1f;
 
         if (panel != null)
@@ -80,7 +74,7 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler
 
     private void RegisterClick(Vector2 pointerPosition)
     {
-        if (monitor == null || targetPanel == null || !IsAllowedInCurrentMode())
+        if (!IsAllowedInCurrentMode())
         {
             lastClickTime = -1f;
             return;
@@ -103,8 +97,6 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler
 
     private void InvokeDoubleClickAction()
     {
-        if (monitor == null || targetPanel == null) return;
-
         GameObject fullscreenPanel = GetFullscreenPanelForEvent();
         if (fullscreenPanel == null && monitor.Canvas != null)
             fullscreenPanel = monitor.Canvas.GetFullscreenPanel(targetPanel.Type);

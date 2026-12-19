@@ -30,16 +30,17 @@ public class MapView : MonoBehaviour, IDragHandler
         public MapMarker marker;
         public RectTransform root;
         public RectTransform[] parts; // 겹침 판정에 쓸 사각형들(아이콘, 라벨)
-        public bool visibleByZoom;
     }
 
     readonly List<Entry> entries = new List<Entry>();
+    readonly List<Rect> occupied = new List<Rect>();
     static readonly Vector3[] corners = new Vector3[4];
 
     RectTransform content;
+    Canvas rootCanvas;
     Material mapMaterial;
     float zoom = 1f;
-    float canvasScale = 1f;
+    bool markersBuilt;
     bool interactionEnabled;
     bool started;
 
@@ -50,7 +51,9 @@ public class MapView : MonoBehaviour, IDragHandler
     {
         if (newViewport == null) return;
         viewport = newViewport;
-        if (content != null) ConfigureViewport();
+        if (content == null) return;
+        ConfigureViewport();
+        RefreshViewportSize();
     }
 
     public Vector2 WorldToContentPosition(Vector3 worldPosition)
@@ -62,8 +65,16 @@ public class MapView : MonoBehaviour, IDragHandler
 
     public void SetInteractionEnabled(bool enabled)
     {
+        if (interactionEnabled == enabled) return;
         interactionEnabled = enabled;
-        if (content != null) ApplyZoom();
+        if (content != null) RefreshMarkers();
+    }
+
+    public void BeginInteraction()
+    {
+        // On the first opening, Start will size the map once its content is ready.
+        interactionEnabled = true;
+        RefreshViewportSize();
     }
 
     void Awake()
@@ -118,8 +129,6 @@ public class MapView : MonoBehaviour, IDragHandler
         content = mapImage.rectTransform;
         if (viewport == null) viewport = (RectTransform)transform;
         ConfigureViewport();
-        var canvas = GetComponentInParent<Canvas>();
-        if (canvas != null) canvasScale = canvas.rootCanvas.scaleFactor;
 
         // 머티리얼 인스턴스를 만들어 베이크 결과를 연결 (원본 머티리얼 보호)
         if (!mapMaterial) mapMaterial = new Material(sourceMaterial);
@@ -134,8 +143,8 @@ public class MapView : MonoBehaviour, IDragHandler
         foreach (var entry in entries)
             if (entry.root) Destroy(entry.root.gameObject);
         entries.Clear();
-        BuildMarkers();
-        ApplyZoom();
+        markersBuilt = false;
+        RefreshViewportSize();
     }
 
     void OnDestroy()
@@ -150,9 +159,8 @@ public class MapView : MonoBehaviour, IDragHandler
         float scroll = Mouse.current.scroll.ReadValue().y;
         if (Mathf.Abs(scroll) < 0.01f) return;
 
-        var canvas = viewport.GetComponentInParent<Canvas>()?.rootCanvas;
-        Camera eventCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
-            ? canvas.worldCamera
+        Camera eventCamera = rootCanvas != null && rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? rootCanvas.worldCamera
             : null;
         Vector2 pointer = Mouse.current.position.ReadValue();
         if (RectTransformUtility.RectangleContainsScreenPoint(viewport, pointer, eventCamera))
@@ -162,12 +170,11 @@ public class MapView : MonoBehaviour, IDragHandler
     void ConfigureViewport()
     {
         // Keep the viewport at its dashboard cell size; only the map content is enlarged.
+        rootCanvas = viewport.GetComponentInParent<Canvas>(true)?.rootCanvas;
         content.SetParent(viewport, false);
         content.anchorMin = content.anchorMax = new Vector2(0.5f, 0.5f);
         content.pivot = new Vector2(0.5f, 0.5f);
         content.anchoredPosition = Vector2.zero;
-        content.localScale = Vector3.one;
-        RefreshViewportSize();
     }
 
     public void RefreshViewportSize()
@@ -183,16 +190,7 @@ public class MapView : MonoBehaviour, IDragHandler
     public void ResetView()
     {
         zoom = 1f;
-        if (content == null)
-        {
-         //   Debug.LogError("ResetView Return. Content is null");
-
-            return;
-        }
-
-
-        Debug.Log("[MapView] - ResetView");
-        content.localScale = Vector3.one;
+        if (content == null) return;
         content.anchoredPosition = Vector2.zero;
         ApplyZoom();
     }
@@ -202,8 +200,7 @@ public class MapView : MonoBehaviour, IDragHandler
         foreach (var entry in entries)
         {
             if (entry.marker == null || entry.root == null) continue;
-            Vector2 uv = mapInfo.WorldToUV(entry.marker.transform.position);
-            entry.root.anchoredPosition = (uv - new Vector2(0.5f, 0.5f)) * content.rect.size;
+            entry.root.anchoredPosition = WorldToContentPosition(entry.marker.transform.position);
         }
     }
 
@@ -244,11 +241,12 @@ public class MapView : MonoBehaviour, IDragHandler
 
             parts.Add(CreateLabel(root, m, uv));
 
-            entries.Add(new Entry { marker = m, root = root, parts = parts.ToArray(), visibleByZoom = true });
+            entries.Add(new Entry { marker = m, root = root, parts = parts.ToArray() });
         }
 
         // 우선순위가 높은 마커부터 처리하도록 한 번만 정렬
         entries.Sort((a, b) => b.marker.priority.CompareTo(a.marker.priority));
+        markersBuilt = true;
     }
 
     RectTransform CreateLabel(RectTransform parent, MapMarker m, Vector2 uv)
@@ -258,8 +256,7 @@ public class MapView : MonoBehaviour, IDragHandler
         {
             // 베이크된 높이 맵에서 그 지점의 실제 표고를 읽는다
             float alt = mapInfo.heightMap.GetPixelBilinear(uv.x, uv.y).r;
-            //text += "\n<size=70%>해발 " + Mathf.RoundToInt(alt) + "m</size>"; TODO : 한글문제 해결하기
-            text += "\n<size=70%>Height " + Mathf.RoundToInt(alt) + "m</size> Mapview.129";
+            text += "\n<size=70%>Height " + Mathf.RoundToInt(alt) + "m</size>";
         }
 
         var label = new GameObject("Label", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
@@ -312,7 +309,6 @@ public class MapView : MonoBehaviour, IDragHandler
         // Keep the same map coordinate under the pointer while only Content changes scale.
         Vector2 mapPointUnderPointer = (pointerInViewport - content.anchoredPosition) / zoom;
         zoom = newZoom;
-        content.localScale = Vector3.one * zoom;
         content.anchoredPosition = pointerInViewport - mapPointUnderPointer * zoom;
 
         ApplyZoom();
@@ -321,7 +317,7 @@ public class MapView : MonoBehaviour, IDragHandler
     public void OnDrag(PointerEventData e)
     {
         if (!interactionEnabled || content == null) return;
-        content.anchoredPosition += e.delta / canvasScale;
+        content.anchoredPosition += e.delta / (rootCanvas ? rootCanvas.scaleFactor : 1f);
         ClampPan();
     }
 
@@ -329,28 +325,38 @@ public class MapView : MonoBehaviour, IDragHandler
     {
         content.localScale = Vector3.one * zoom;
         ClampPan();
+        if (interactionEnabled) RefreshMarkers();
+    }
 
-        // 1) 마커 크기를 1/zoom으로 되돌려 화면에서 항상 같은 크기로, 배율 범위 밖이면 숨김
-        foreach (var e in entries)
+    void RefreshMarkers()
+    {
+        if (!interactionEnabled)
         {
-            e.root.localScale = Vector3.one / zoom;
-            e.visibleByZoom = zoom >= e.marker.minZoom && zoom <= e.marker.maxZoom;
-            e.root.gameObject.SetActive(interactionEnabled && e.visibleByZoom);
+            foreach (var e in entries)
+                if (e.root && e.root.gameObject.activeSelf) e.root.gameObject.SetActive(false);
+            return;
         }
 
-        // 2) 우선순위 순으로 훑으며, 이미 표시된 마커와 겹치면 숨김
-        var taken = new List<Rect>();
+        // 미니맵에서는 마커를 만들지 않는다. 전체 지도에서 우선순위 순으로 겹침을 검사한다.
+        if (!markersBuilt) BuildMarkers();
+        occupied.Clear();
         foreach (var e in entries)
         {
-            if (!e.visibleByZoom) continue;
-            Rect r = UnionWorldRect(e.parts);
-            bool overlapped = false;
-            foreach (var t in taken)
+            if (!e.root) continue;
+            bool visible = e.marker && zoom >= e.marker.minZoom && zoom <= e.marker.maxZoom;
+            if (visible)
             {
-                if (t.Overlaps(r)) { overlapped = true; break; }
+                e.root.localScale = Vector3.one / zoom;
+                Rect bounds = UnionWorldRect(e.parts);
+                foreach (var other in occupied)
+                {
+                    if (!other.Overlaps(bounds)) continue;
+                    visible = false;
+                    break;
+                }
+                if (visible) occupied.Add(bounds);
             }
-            if (overlapped) e.root.gameObject.SetActive(false);
-            else taken.Add(r);
+            if (e.root.gameObject.activeSelf != visible) e.root.gameObject.SetActive(visible);
         }
     }
 

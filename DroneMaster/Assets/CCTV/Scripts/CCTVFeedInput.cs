@@ -4,7 +4,7 @@ using UnityEngine.UI;
 using TMPro;
 using WarSim.Radar;
 
-/// <summary>Routes pointer drag input to one CCTV camera.</summary>
+/// <summary>Handles input and updates the telemetry overlay for one CCTV feed.</summary>
 public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IPointerClickHandler, IScrollHandler
 {
     [SerializeField] private CCTVMonitor monitor;
@@ -17,15 +17,21 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
     [SerializeField] private RectTransform marker;
     [SerializeField] private Image[] corners = new Image[8];
     private float nextRefresh;
+    private long displayedSecond = -1;
+    private string displayedStatus;
+    private Vector3 lastForward;
+    private int displayedAzimuth = -1, displayedElevation;
+    private float displayedZoom = -1f;
+    private bool? showingThreat;
+    private Vector2 lastThreatPoint;
     private static readonly Color Normal = new Color32(213, 251, 255, 220);
     private static readonly Color Alert = new Color32(255, 90, 73, 255);
 
     public void Initialize(CCTVMonitor owner, Camera camera)
     {
+        if (monitor != owner || targetCamera != camera) nextRefresh = 0;
         monitor = owner;
-        if (targetCamera != camera) nextRefresh = 0;
         targetCamera = camera;
-
     }
 
     public void OnScroll(PointerEventData eventData)
@@ -40,22 +46,69 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
     {
         if (!link || Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + .1f;
+
+        var now = System.DateTime.Now;
+        long second = now.Ticks / System.TimeSpan.TicksPerSecond;
+        if (displayedSecond != second)
+        {
+            displayedSecond = second;
+            clock.text = now.ToString("HH:mm:ss");
+        }
+
         bool live = targetCamera && targetCamera.isActiveAndEnabled && targetCamera.targetTexture;
+        RefreshReadouts(live);
+        RefreshThreat(live);
+    }
+
+    private void RefreshReadouts(bool live)
+    {
         bool recording = live && monitor && monitor.IsRecording(targetCamera);
-        link.text = !live ? "OFFLINE" : recording ? "REC" : "LIVE";
-        link.color = live && !recording ? new Color32(102, 245, 203, 255) : Alert;
-        clock.text = System.DateTime.Now.ToString("HH:mm:ss");
-        Vector3 forward = live ? targetCamera.transform.forward : Vector3.forward;
+        string status = !live ? "OFFLINE" : recording ? "REC" : "LIVE";
+        if (displayedStatus != status)
+        {
+            displayedStatus = status;
+            link.text = status;
+            link.color = live && !recording ? new Color32(102, 245, 203, 255) : Alert;
+            if (!live)
+            {
+                displayedAzimuth = -1;
+                angles.text = "AZ ---   EL ---";
+            }
+        }
+
+        float level = live && monitor ? monitor.GetZoom(targetCamera) : 0f;
+        if (level != displayedZoom)
+        {
+            displayedZoom = level;
+            zoom.text = level > 0f ? $"{level:0.00}x" : "--";
+        }
+
+        if (!live) return;
+        Vector3 forward = targetCamera.transform.forward;
+        if (displayedAzimuth >= 0 && lastForward.Equals(forward)) return;
+        lastForward = forward;
         int azimuth = Mathf.RoundToInt(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg + 360) % 360;
         int elevation = Mathf.RoundToInt(Mathf.Asin(Mathf.Clamp(forward.y, -1, 1)) * Mathf.Rad2Deg);
-        angles.text = live ? $"AZ {azimuth:000}°   EL {elevation:+0;-0;0}°" : "AZ ---   EL ---";
-        zoom.text = live && monitor ? $"{monitor.GetZoom(targetCamera):0.00}x" : "--";
+        if (azimuth == displayedAzimuth && elevation == displayedElevation) return;
+        displayedAzimuth = azimuth;
+        displayedElevation = elevation;
+        angles.text = $"AZ {azimuth:000}°   EL {elevation:+0;-0;0}°";
+    }
+
+    private void RefreshThreat(bool live)
+    {
         Vector2 point = default;
         bool danger = live && FindThreat(out point);
-        warning.transform.parent.gameObject.SetActive(danger);
-        marker.gameObject.SetActive(danger);
-        foreach (var corner in corners) corner.color = danger ? Alert : Normal;
+        if (showingThreat == danger && (!danger || lastThreatPoint.Equals(point))) return;
+        if (showingThreat != danger)
+        {
+            showingThreat = danger;
+            warning.transform.parent.gameObject.SetActive(danger);
+            marker.gameObject.SetActive(danger);
+            foreach (var corner in corners) corner.color = danger ? Alert : Normal;
+        }
         if (!danger) return;
+        lastThreatPoint = point;
         marker.anchorMin = marker.anchorMax = point;
         marker.anchoredPosition = Vector2.zero;
     }

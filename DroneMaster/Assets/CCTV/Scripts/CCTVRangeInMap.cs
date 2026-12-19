@@ -16,13 +16,18 @@ public class CCTVRangeInMap : MonoBehaviour
     public Color sectorColor = new Color(1f, 1f, 1f, 0.65f);
 
     private readonly List<SectorView> sectorViews = new List<SectorView>();
-    private readonly HashSet<RectTransform> preparedMapContents = new HashSet<RectTransform>();
+    private readonly Dictionary<RectTransform, (int first, int end)> mapSectors = new();
+    private int cameraCount;
 
     private sealed class SectorView
     {
+        public int cameraIndex;
         public Camera camera;
-        public MapView mapView;
         public RectTransform rect;
+        public Image image;
+        public (Vector3 position, Vector3 forward, float fov, float aspect) cameraState;
+        public (Vector2 size, Vector2 origin, float mapSize, float range, float minimumFov,
+            Color color, Sprite sprite) mapState;
     }
 
     private void Awake()
@@ -63,59 +68,80 @@ public class CCTVRangeInMap : MonoBehaviour
 
     public void Initialize(Camera[] sourceCameras, MapView[] sourceMapViews)
     {
+        foreach (var sector in sectorViews)
+            if (sector.rect) sector.rect.gameObject.SetActive(false);
+        sectorViews.Clear();
+        mapSectors.Clear();
         cameras = sourceCameras;
+        cameraCount = cameras?.Length ?? 0;
         mapViews = sourceMapViews;
-        RefreshSectorViews();
     }
 
     private void LateUpdate()
     {
-        RefreshSectorViews();
-        foreach (SectorView sector in sectorViews)
-            UpdateSector(sector);
-    }
+        if (cameraCount != (cameras?.Length ?? 0)) Initialize(cameras, mapViews);
+        if (cameraCount == 0 || mapViews == null || !sectorSprite) return;
 
-    private void RefreshSectorViews()
-    {
-        if (cameras == null || mapViews == null || sectorSprite == null) return;
-
-        for (int mapIndex = 0; mapIndex < mapViews.Length; mapIndex++)
+        foreach (var map in mapViews)
         {
-            MapView mapView = mapViews[mapIndex];
-            if (mapView == null || mapView.ContentRect == null) continue;
-            RectTransform content = mapView.ContentRect;
+            // Fullscreen views get their content only on the first Start.
+            if (!map || !map.isActiveAndEnabled || !map.ContentRect || !map.ContentRect.gameObject.activeInHierarchy)
+                continue;
+            var content = map.ContentRect;
+            var info = map.Info;
+            if (!info || info.mapSize <= 0f) continue;
+            if (!mapSectors.TryGetValue(content, out var slots))
+                mapSectors[content] = slots = BindMap(content);
 
-            if (preparedMapContents.Add(content))
-                DisableLegacyCoverageImages(content);
-
-            for (int cameraIndex = 0; cameraIndex < cameras.Length; cameraIndex++)
+            var mapState = (content.rect.size, info.originXZ, info.mapSize, rangeMeters,
+                minimumDisplayedFov, sectorColor, sectorSprite);
+            for (int i = slots.first; i < slots.end; i++)
             {
-                Camera camera = cameras[cameraIndex];
-                if (camera == null || FindSector(camera, mapView) != null) continue;
-                RectTransform rect = content.Find($"CCTVRange_{cameraIndex}") as RectTransform;
-                if (rect == null) continue;
+                var sector = sectorViews[i];
+                if (!sector.image) continue;
+                var camera = cameras[sector.cameraIndex];
+                if (!camera)
+                {
+                    sector.camera = null;
+                    if (sector.rect.gameObject.activeSelf) sector.rect.gameObject.SetActive(false);
+                    continue;
+                }
 
-                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-                // Radar_Sector90 is centered in its texture and its wedge begins at
-                // the texture midpoint. A centered RectTransform pivot keeps that
-                // origin on the camera's map position.
-                rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.anchoredPosition = Vector2.zero;
-                rect.sizeDelta = Vector2.one;
-                rect.localScale = Vector3.one;
-                rect.gameObject.SetActive(true);
+                // Coverage still represents the camera when its video is not rendering.
+                var pose = camera.transform;
+                var cameraState = (pose.position, pose.forward, camera.fieldOfView, camera.aspect);
+                if (sector.camera == camera && sector.cameraState == cameraState && sector.mapState == mapState)
+                    continue;
 
-                Image image = rect.GetComponent<Image>();
-                if (image == null) image = rect.gameObject.AddComponent<Image>();
-                image.sprite = sectorSprite;
-                image.color = sectorColor;
-                image.preserveAspect = false;
-                image.raycastTarget = false;
-                image.enabled = true;
-                rect.SetAsLastSibling();
-                sectorViews.Add(new SectorView { camera = camera, mapView = mapView, rect = rect });
+                sector.camera = camera;
+                sector.cameraState = cameraState;
+                sector.mapState = mapState;
+                if (!sector.rect.gameObject.activeSelf) sector.rect.gameObject.SetActive(true);
+                UpdateSector(sector, map);
             }
         }
+    }
+
+    private (int first, int end) BindMap(RectTransform content)
+    {
+        DisableLegacyCoverageImages(content);
+        int first = sectorViews.Count;
+        for (int i = 0; i < cameras.Length; i++)
+        {
+            var rect = content.Find($"CCTVRange_{i}") as RectTransform;
+            if (!rect) continue;
+            // The wedge starts at the texture midpoint, so keep its pivot at the camera.
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.localScale = Vector3.one;
+            rect.SetAsLastSibling();
+
+            if (!rect.TryGetComponent(out Image image)) image = rect.gameObject.AddComponent<Image>();
+            image.preserveAspect = false;
+            image.raycastTarget = false;
+            image.enabled = true;
+            sectorViews.Add(new SectorView { cameraIndex = i, rect = rect, image = image });
+        }
+        return (first, sectorViews.Count);
     }
 
     private static void DisableLegacyCoverageImages(Transform parent)
@@ -133,37 +159,21 @@ public class CCTVRangeInMap : MonoBehaviour
         }
     }
 
-    private SectorView FindSector(Camera camera, MapView mapView)
+    private static void UpdateSector(SectorView sector, MapView map)
     {
-        for (int i = 0; i < sectorViews.Count; i++)
-            if (sectorViews[i].camera == camera && sectorViews[i].mapView == mapView)
-                return sectorViews[i];
-        return null;
-    }
-
-    private void UpdateSector(SectorView sector)
-    {
-        if (sector.camera == null || sector.mapView == null || sector.rect == null ||
-            sector.mapView.Info == null || sector.mapView.Info.mapSize <= 0f) return;
-
-        RectTransform content = sector.mapView.ContentRect;
-        if (content == null) return;
-
-        Vector3 forward = sector.camera.transform.forward;
+        var (position, forward, fov, aspect) = sector.cameraState;
+        var state = sector.mapState;
+        sector.image.sprite = state.sprite;
+        sector.image.color = state.color;
         forward.y = 0f;
         if (forward.sqrMagnitude < 0.0001f) return;
-        forward.Normalize();
-
         float bearing = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 360f);
-        sector.rect.anchoredPosition = sector.mapView.WorldToContentPosition(sector.camera.transform.position);
+        sector.rect.anchoredPosition = map.WorldToContentPosition(position);
         sector.rect.localEulerAngles = new Vector3(0f, 0f, -bearing);
 
-        float aspect = Mathf.Max(0.01f, sector.camera.aspect);
-        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(sector.camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * aspect) * Mathf.Rad2Deg;
-        horizontalFov = Mathf.Clamp(horizontalFov, minimumDisplayedFov, 90f);
-        float diameter = 2f * rangeMeters / sector.mapView.Info.mapSize * content.rect.width;
+        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.01f, aspect)) * Mathf.Rad2Deg;
+        horizontalFov = Mathf.Clamp(horizontalFov, state.minimumFov, 90f);
+        float diameter = 2f * state.range / state.mapSize * state.size.x;
         sector.rect.sizeDelta = new Vector2(diameter * horizontalFov / 90f, diameter);
-        Image image = sector.rect.GetComponent<Image>();
-        if (image != null) image.color = sectorColor;
     }
 }

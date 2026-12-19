@@ -41,30 +41,18 @@ public class CCTVPanelLayoutController : MonoBehaviour
     [HideInInspector]
     public Sprite[] panelIcons = new Sprite[9];
 
-    private readonly List<PanelEntry> dashboardEntries = new List<PanelEntry>();
+    private readonly List<CCTVPanel> dashboardEntries = new();
     private CCTVMonitor monitor;
     private CCTVMonitorCanvas canvas;
-    private int activeCameraIndex = -1;
-
-    private sealed class PanelEntry
-    {
-        public CCTVPanel panel;
-    }
+    private GameObject activePanel;
+    private RawImage fullscreenFeed;
+    private bool? dashboardVisible;
 
     public GameObject FullscreenMapPanel => canvas != null ? canvas.FullscreenMapPanel : null;
-    public bool IsFullscreenOpen
-    {
-        get
-        {
-            if (canvas == null) return false;
-            foreach (GameObject fullscreenPanel in canvas.GetAllFullscreenPanels())
-                if (fullscreenPanel != null && fullscreenPanel.activeSelf) return true;
-            return false;
-        }
-    }
-
-    public bool IsShowingMap => canvas != null && canvas.FullscreenMapPanel != null && canvas.FullscreenMapPanel.activeSelf;
-    public int ActiveCameraIndex => activeCameraIndex;
+    public bool IsFullscreenOpen => activePanel && activePanel.activeSelf;
+    public bool IsShowingMap => ActiveType == CCTVPanel.PanelType.Map;
+    public CCTVPanel.PanelType? ActiveType { get; private set; }
+    public int ActiveCameraIndex { get; private set; } = -1;
 
     public void Initialize(CCTVMonitor owner, CCTVMonitorCanvas monitorCanvas, Camera[] cameras)
     {
@@ -94,8 +82,13 @@ public class CCTVPanelLayoutController : MonoBehaviour
         ConfigureFullscreenPanel(canvas.fullscreenStatusPanel, CCTVPanel.PanelType.Status, 7);
         ConfigureFullscreenPanel(canvas.fullscreenRadarPanel, CCTVPanel.PanelType.Radar, 8);
 
-        foreach (GameObject fullscreenPanel in canvas.GetAllFullscreenPanels())
-            if (fullscreenPanel != null) fullscreenPanel.SetActive(false);
+        activePanel = null;
+        ActiveType = null;
+        ActiveCameraIndex = -1;
+        dashboardVisible = null;
+        fullscreenFeed = canvas.fullscreenCCTVMainView;
+        if (!fullscreenFeed && canvas.fullscreenCCTVMainPanel)
+            fullscreenFeed = canvas.fullscreenCCTVMainPanel.GetComponentInChildren<RawImage>(true);
 
         BindDashboard();
         operatorViews.Clear();
@@ -103,7 +96,6 @@ public class CCTVPanelLayoutController : MonoBehaviour
         if (canvas.fullscreenOperatorPanel)
             BindOperatorView(canvas.fullscreenOperatorPanel.GetComponentInChildren<CCTVPanel>(true));
         SetDashboardPanelsActive(true);
-        activeCameraIndex = -1;
     }
 
     private void AddDashboardEntry(CCTVPanel panel, CCTVPanel.PanelType type, int titleIndex, Camera camera)
@@ -116,10 +108,11 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
         Sprite icon = IconAt(titleIndex);
         panel.Configure(monitor, type, DisplayTitle(titleIndex), icon, panelTitleStyle, camera);
-        DoubleClickEvent doubleClick = panel.GetComponent<DoubleClickEvent>();
-        if (doubleClick == null) doubleClick = panel.gameObject.AddComponent<DoubleClickEvent>();
-        doubleClick.Initialize(monitor, panel);
-        dashboardEntries.Add(new PanelEntry { panel = panel });
+        // Sliding instruments are shown separately by the preview controller.
+        if (type == CCTVPanel.PanelType.Map || type == CCTVPanel.PanelType.CCTV || type == CCTVPanel.PanelType.Operator)
+            dashboardEntries.Add(panel);
+        else
+            panel.gameObject.SetActive(false);
     }
 
     private void ConfigureFullscreenPanel(GameObject root, CCTVPanel.PanelType fallbackType, int titleIndex)
@@ -130,6 +123,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
             return;
         }
 
+        root.SetActive(false);
         CCTVPanel[] panels = root.GetComponentsInChildren<CCTVPanel>(true);
         foreach (CCTVPanel panel in panels)
         {
@@ -137,9 +131,6 @@ public class CCTVPanelLayoutController : MonoBehaviour
             int panelTitleIndex = type == CCTVPanel.PanelType.CCTV ? 1 : TitleIndexFor(type, titleIndex);
             Sprite icon = IconAt(panelTitleIndex);
             panel.Configure(monitor, type, DisplayTitle(panelTitleIndex), icon, fullScreenPanelTitleStyle);
-            DoubleClickEvent doubleClick = panel.GetComponent<DoubleClickEvent>();
-            if (doubleClick == null) doubleClick = panel.gameObject.AddComponent<DoubleClickEvent>();
-            doubleClick.Initialize(monitor, panel);
         }
     }
 
@@ -182,123 +173,90 @@ public class CCTVPanelLayoutController : MonoBehaviour
         return (index + 1).ToString("00") + " | " + title;
     }
 
+    private void ShowPanel(GameObject panel, CCTVPanel.PanelType type, int cameraIndex = -1)
+    {
+        if (!panel) return;
+        if (zoomPanel) EndZoom();
+        if (activePanel && activePanel != panel) activePanel.SetActive(false);
+        ResetPreview();
+        SetDashboardPanelsActive(false);
+        activePanel = panel;
+        ActiveType = type;
+        ActiveCameraIndex = cameraIndex;
+        panel.SetActive(true);
+    }
+
     public void OpenMap(GameObject assignedFullscreenPanel = null)
     {
-        EndZoom();
-        CloseFullscreen();
-        SetDashboardPanelsActive(false);
-        GameObject panel = assignedFullscreenPanel != null
-            ? assignedFullscreenPanel
-            : canvas != null ? canvas.fullscreenMapPanel : null;
-        if (panel != null) panel.SetActive(true);
-        activeCameraIndex = -1;
+        ShowPanel(assignedFullscreenPanel ? assignedFullscreenPanel : canvas.fullscreenMapPanel, CCTVPanel.PanelType.Map);
     }
 
     public void OpenCCTV(int cameraIndex, GameObject assignedFullscreenPanel = null)
     {
-        if (canvas == null || canvas.cctvPanels == null || cameraIndex < 0 || cameraIndex >= canvas.cctvPanels.Length)
-            return;
+        if (!canvas || !monitor || cameraIndex < 0 || cameraIndex >= monitor.Cameras.Length ||
+            cameraIndex >= canvas.cctvPanels.Length) return;
 
-        EndZoom();
-        CloseFullscreen();
-        SetDashboardPanelsActive(false);
-
-        GameObject fullscreenPanel = assignedFullscreenPanel != null
-            ? assignedFullscreenPanel
-            : canvas.fullscreenCCTVPanel;
-        if (fullscreenPanel != null)
-            fullscreenPanel.SetActive(true);
-
-        Camera camera = cameraIndex < (monitor != null && monitor.Cameras != null ? monitor.Cameras.Length : 0)
-            ? monitor.Cameras[cameraIndex]
-            : null;
-        if (canvas.fullscreenCCTVMainPanel != null)
+        var panel = assignedFullscreenPanel ? assignedFullscreenPanel : canvas.fullscreenCCTVPanel;
+        if (!panel) return;
+        Camera camera = monitor.Cameras[cameraIndex];
+        ShowPanel(panel, CCTVPanel.PanelType.CCTV, cameraIndex);
+        if (canvas.fullscreenCCTVMainPanel)
             canvas.fullscreenCCTVMainPanel.Configure(monitor, CCTVPanel.PanelType.CCTV,
                 DisplayTitle(cameraIndex + 1), IconAt(cameraIndex + 1), fullScreenPanelTitleStyle, camera);
-
-        RawImage mainView = canvas.fullscreenCCTVMainView;
-        if (mainView == null && canvas.fullscreenCCTVMainPanel != null)
-            mainView = canvas.fullscreenCCTVMainPanel.GetComponentInChildren<RawImage>(true);
-        if (mainView != null)
-        {
-            mainView.texture = camera != null ? camera.targetTexture : null;
-            mainView.raycastTarget = true;
-            CCTVFeedInput input = mainView.GetComponent<CCTVFeedInput>();
-            if (input == null) input = mainView.gameObject.AddComponent<CCTVFeedInput>();
-            input.Initialize(monitor, camera);
-        }
-
-        activeCameraIndex = cameraIndex;
+        if (fullscreenFeed) monitor.BindFeedInput(fullscreenFeed, camera);
+        if (camera) SetFullscreenTexture(camera.targetTexture);
     }
 
-    public void RefreshActiveCCTVFeed()
+    // The enlarged view can lose its binding independently of the camera and dashboard.
+    internal void SetFullscreenTexture(RenderTexture texture)
     {
-        if (canvas == null || activeCameraIndex < 0 || !IsFullscreenOpen || monitor == null || monitor.Cameras == null)
-            return;
-
-        if (activeCameraIndex >= monitor.Cameras.Length) return;
-        Camera camera = monitor.Cameras[activeCameraIndex];
-        if (camera == null || camera.targetTexture == null) return;
-
-        RawImage mainView = canvas.fullscreenCCTVMainView;
-        if (mainView == null && canvas.fullscreenCCTVMainPanel != null)
-            mainView = canvas.fullscreenCCTVMainPanel.GetComponentInChildren<RawImage>(true);
-        if (mainView == null) return;
-
-        if (mainView.texture != camera.targetTexture)
-            mainView.texture = camera.targetTexture;
-        mainView.raycastTarget = true;
-
-        CCTVFeedInput input = mainView.GetComponent<CCTVFeedInput>();
-        if (input == null) input = mainView.gameObject.AddComponent<CCTVFeedInput>();
-        input.Initialize(monitor, camera);
+        if (fullscreenFeed && fullscreenFeed.texture != texture)
+            fullscreenFeed.texture = texture;
     }
+
+    internal bool DisplaysOperatorFeed(RenderTexture texture) =>
+        operatorFeed && operatorFeed == texture &&
+        (ActiveType == CCTVPanel.PanelType.Operator || (canvas.operatorPanel && canvas.operatorPanel.isActiveAndEnabled));
 
     public void OpenSingle(CCTVPanel.PanelType type, GameObject assignedFullscreenPanel = null)
     {
-        if (type == CCTVPanel.PanelType.Map || type == CCTVPanel.PanelType.CCTV || canvas == null) return;
-
-        GameObject root = assignedFullscreenPanel != null
-            ? assignedFullscreenPanel
-            : canvas.GetFullscreenPanel(type);
+        if (type == CCTVPanel.PanelType.Map || type == CCTVPanel.PanelType.CCTV || !canvas) return;
+        var root = assignedFullscreenPanel ? assignedFullscreenPanel : canvas.GetFullscreenPanel(type);
         if (!root) return;
-        if (!zoomPanel && selected >= 0 && instruments[selected].Type == type)
+        if (!activePanel && selected >= 0 && instruments[selected].Type == type)
         {
+            activePanel = root;
+            ActiveType = type;
             BeginZoom((RectTransform)root.transform);
             return;
         }
-        EndZoom();
-        CloseFullscreen();
-        SetDashboardPanelsActive(false);
-        root.SetActive(true);
-        activeCameraIndex = -1;
+        ShowPanel(root, type);
     }
 
     public void CloseFullscreen()
     {
         if (zoomPanel)
         {
+            if (closing) return;
+            // Restore the same preview before the reverse transition starts.
+            SetDashboardPanelsActive(true);
             closing = true;
             return;
         }
-        if (canvas != null)
-        {
-            foreach (GameObject fullscreenPanel in canvas.GetAllFullscreenPanels())
-                if (fullscreenPanel != null) fullscreenPanel.SetActive(false);
-        }
-
+        if (activePanel) activePanel.SetActive(false);
+        activePanel = null;
+        ActiveType = null;
+        ActiveCameraIndex = -1;
         SetDashboardPanelsActive(true);
-        activeCameraIndex = -1;
     }
 
     private void SetDashboardPanelsActive(bool active)
     {
-        ResetPreview();
-        if (consoleRoot != null) consoleRoot.gameObject.SetActive(active);
-        foreach (PanelEntry entry in dashboardEntries)
-            if (entry.panel != null)
-                entry.panel.gameObject.SetActive(active && entry.panel != canvas.soundSensePanel &&
-                    entry.panel != canvas.radarPanel && entry.panel != canvas.statusPanel);
+        if (dashboardVisible == active) return;
+        dashboardVisible = active;
+        if (consoleRoot) consoleRoot.gameObject.SetActive(active);
+        foreach (var panel in dashboardEntries)
+            if (panel) panel.gameObject.SetActive(active);
     }
 
     [SerializeField] private RectTransform consoleRoot;
@@ -350,13 +308,18 @@ public class CCTVPanelLayoutController : MonoBehaviour
         zoomPanel.offsetMin = originalMin;
         zoomPanel.offsetMax = originalMax;
         zoomPanel = null;
+        activePanel = null;
+        ActiveType = null;
         inputShield.gameObject.SetActive(false);
     }
 
     private void OnDisable()
     {
-        if (zoomPanel && monitor) monitor.ExitFullscreen();
-        EndZoom();
+        if (zoomPanel)
+        {
+            EndZoom();
+            SetDashboardPanelsActive(true);
+        }
         ResetPreview();
     }
 
@@ -372,13 +335,12 @@ public class CCTVPanelLayoutController : MonoBehaviour
     {
         if (zoomPanel)
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-                monitor.ExitFullscreen();
             if (!closing && zoomProgress >= 1f) return;
             zoomProgress = Mathf.MoveTowards(zoomProgress, closing ? 0 : 1,
                 Time.unscaledDeltaTime / Mathf.Max(.01f, zoomDuration));
             ApplyZoom();
             if (closing && zoomProgress <= 0) EndZoom();
+            else if (!closing && zoomProgress >= 1f) SetDashboardPanelsActive(false);
             return;
         }
         if (!consoleRoot || !consoleRoot.gameObject.activeInHierarchy) return;

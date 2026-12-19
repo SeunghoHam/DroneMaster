@@ -15,7 +15,8 @@ public class CCTVPanel : MonoBehaviour
     private RectTransform body;
     private TextMeshProUGUI titleLabel;
     private Image iconImage;
-    private CCTVMonitor monitor;
+    private DoubleClickEvent doubleClick;
+    private (float height, Color header, Color frame) appliedStyle;
     private Camera sourceCamera;
     private PanelType panelType;
 
@@ -39,7 +40,6 @@ public class CCTVPanel : MonoBehaviour
     public void Configure(CCTVMonitor owner, PanelType type, string title, Sprite icon,
         CCTVPanelLayoutController.TitleStyle style, Camera camera = null)
     {
-        monitor = owner;
         panelType = type;
         sourceCamera = camera;
         EnsureVisuals();
@@ -50,12 +50,11 @@ public class CCTVPanel : MonoBehaviour
         titleLabel.text = title;
         if (icon != null) iconImage.sprite = icon;
         iconImage.enabled = iconImage.sprite != null;
-        DoubleClickEvent doubleClick = GetComponent<DoubleClickEvent>();
-        if (doubleClick == null) doubleClick = gameObject.AddComponent<DoubleClickEvent>();
+        if (!doubleClick && !TryGetComponent(out doubleClick))
+            doubleClick = gameObject.AddComponent<DoubleClickEvent>();
         doubleClick.Initialize(owner, this);
     }
 
-    
     public void SetContent(GameObject content)
     {
         if (content == null) return;
@@ -73,6 +72,10 @@ public class CCTVPanel : MonoBehaviour
 
     private void EnsureVisuals()
     {
+        // Inactive panels can be configured before Awake. Build the hierarchy only once.
+        var style = (headerHeight, headerColor, frameColor);
+        if (body && titleLabel && iconImage && appliedStyle.Equals(style)) return;
+
         Image background = GetComponent<Image>();
         background.color = frameColor;
         background.raycastTarget = true;
@@ -142,5 +145,6 @@ public class CCTVPanel : MonoBehaviour
         iconImage.preserveAspect = true;
         iconImage.raycastTarget = false;
         iconImage.enabled = iconImage.sprite != null;
+        appliedStyle = style;
     }
 }

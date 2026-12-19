@@ -28,6 +28,7 @@ namespace DroneMaster.UI
         [SerializeField] private Text favorites;
         [SerializeField] private Text gridSize;
 
+        private UIManager manager;
         private bool showingDrones;
         private bool dirty;
         private long lastSecond = -1;
@@ -41,29 +42,54 @@ namespace DroneMaster.UI
 
         public void SetSelection(int totalFavorites, int gridColumns, int gridRows)
         {
-            favoriteCount = Mathf.Max(0, totalFavorites);
-            columns = Mathf.Max(1, gridColumns);
-            rows = Mathf.Max(1, gridRows);
+            totalFavorites = Mathf.Max(0, totalFavorites);
+            gridColumns = Mathf.Max(1, gridColumns);
+            gridRows = Mathf.Max(1, gridRows);
+            if (favoriteCount == totalFavorites && columns == gridColumns && rows == gridRows) return;
+            favoriteCount = totalFavorites;
+            columns = gridColumns;
+            rows = gridRows;
             dirty = true;
         }
 
-        private void OnEnable() => dirty = true;
+        private void OnEnable()
+        {
+            manager = GetComponentInParent<UIManager>();
+            if (manager) manager.DroneModeChanged += SetMode;
+            SetMode(manager ? manager.IsDroneActive : droneCanvas && droneCanvas.gameObject.activeSelf);
+        }
+
+        private void OnDisable()
+        {
+            if (manager) manager.DroneModeChanged -= SetMode;
+        }
+
+        private void SetMode(bool drones)
+        {
+            showingDrones = drones;
+            dirty = true;
+        }
+
         private void OnValidate() => dirty = true;
 
         // TestPlayer가 Update에서 캔버스를 바꾼 뒤 같은 프레임에 표시를 맞춘다.
         private void LateUpdate()
         {
-            bool drones = droneCanvas != null && droneCanvas.gameObject.activeSelf;
-            if (dirty || showingDrones != drones)
+            bool playing = Application.IsPlaying(gameObject);
+            if (!playing)
+            {
+                bool preview = droneCanvas && droneCanvas.gameObject.activeSelf;
+                if (preview != showingDrones) SetMode(preview);
+            }
+            if (dirty)
             {
                 if (!watchStation || !droneSelect || !statusDot || !statusLabel || !clock || !favorites || !gridSize)
                     return;
 
-                watchStation.SetActive(!drones);
-                droneSelect.SetActive(drones);
-                showingDrones = drones;
+                watchStation.SetActive(!showingDrones);
+                droneSelect.SetActive(showingDrones);
                 dirty = false;
-                if (drones)
+                if (showingDrones)
                 {
                     favorites.text = favoriteCount.ToString("D2", CultureInfo.InvariantCulture);
                     gridSize.text = FormattableString.Invariant($"{columns} × {rows}");
@@ -75,7 +101,7 @@ namespace DroneMaster.UI
                 }
             }
 
-            if (drones || !Application.IsPlaying(gameObject) || !clock) return;
+            if (showingDrones || !playing || !clock) return;
 
             DateTime now = DateTime.Now;
             long second = now.Ticks / TimeSpan.TicksPerSecond;
