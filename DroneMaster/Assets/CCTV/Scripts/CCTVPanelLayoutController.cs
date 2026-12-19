@@ -2,6 +2,7 @@ using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 /// <summary>Switches between panel instances already placed in the CCTVMapCanvas prefab.</summary>
 public class CCTVPanelLayoutController : MonoBehaviour
@@ -22,6 +23,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
     }
 
     [SerializeField] private TitleStyle panelTitleStyle = new TitleStyle();
+
     [SerializeField] private TitleStyle fullScreenPanelTitleStyle = new TitleStyle();
 
     [Header("Panel Header Icons")]
@@ -95,6 +97,11 @@ public class CCTVPanelLayoutController : MonoBehaviour
         foreach (GameObject fullscreenPanel in canvas.GetAllFullscreenPanels())
             if (fullscreenPanel != null) fullscreenPanel.SetActive(false);
 
+        BindDashboard();
+        operatorViews.Clear();
+        BindOperatorView(canvas.operatorPanel);
+        if (canvas.fullscreenOperatorPanel)
+            BindOperatorView(canvas.fullscreenOperatorPanel.GetComponentInChildren<CCTVPanel>(true));
         SetDashboardPanelsActive(true);
         activeCameraIndex = -1;
     }
@@ -177,6 +184,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     public void OpenMap(GameObject assignedFullscreenPanel = null)
     {
+        EndZoom();
         CloseFullscreen();
         SetDashboardPanelsActive(false);
         GameObject panel = assignedFullscreenPanel != null
@@ -191,6 +199,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
         if (canvas == null || canvas.cctvPanels == null || cameraIndex < 0 || cameraIndex >= canvas.cctvPanels.Length)
             return;
 
+        EndZoom();
         CloseFullscreen();
         SetDashboardPanelsActive(false);
 
@@ -249,17 +258,29 @@ public class CCTVPanelLayoutController : MonoBehaviour
     {
         if (type == CCTVPanel.PanelType.Map || type == CCTVPanel.PanelType.CCTV || canvas == null) return;
 
-        CloseFullscreen();
-        SetDashboardPanelsActive(false);
         GameObject root = assignedFullscreenPanel != null
             ? assignedFullscreenPanel
             : canvas.GetFullscreenPanel(type);
-        if (root != null) root.SetActive(true);
+        if (!root) return;
+        if (!zoomPanel && selected >= 0 && instruments[selected].Type == type)
+        {
+            BeginZoom((RectTransform)root.transform);
+            return;
+        }
+        EndZoom();
+        CloseFullscreen();
+        SetDashboardPanelsActive(false);
+        root.SetActive(true);
         activeCameraIndex = -1;
     }
 
     public void CloseFullscreen()
     {
+        if (zoomPanel)
+        {
+            closing = true;
+            return;
+        }
         if (canvas != null)
         {
             foreach (GameObject fullscreenPanel in canvas.GetAllFullscreenPanels())
@@ -272,9 +293,372 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     private void SetDashboardPanelsActive(bool active)
     {
+        ResetPreview();
+        if (consoleRoot != null) consoleRoot.gameObject.SetActive(active);
         foreach (PanelEntry entry in dashboardEntries)
             if (entry.panel != null)
-                entry.panel.gameObject.SetActive(active);
+                entry.panel.gameObject.SetActive(active && entry.panel != canvas.soundSensePanel &&
+                    entry.panel != canvas.radarPanel && entry.panel != canvas.statusPanel);
+    }
+
+    [SerializeField] private RectTransform consoleRoot;
+    [SerializeField, Min(.01f)] private float slideDuration = .22f;
+    private const float InstrumentHeight = .22f;
+    [SerializeField] private RectTransform[] instrumentTiles = new RectTransform[3];
+    [SerializeField] private RectTransform previewWindow;
+    [SerializeField] private RectTransform slide;
+    private CCTVPanel[] instruments;
+    private int selected = -1;
+    private float progress;
+
+    [SerializeField, Min(.01f)] private float zoomDuration = .32f;
+    private RectTransform zoomPanel;
+    [SerializeField] private RectTransform inputShield;
+    private Vector2 originalMin, originalMax;
+    private float zoomProgress;
+    private bool closing;
+
+    private void BeginZoom(RectTransform panel)
+    {
+        zoomPanel = panel;
+        originalMin = panel.offsetMin;
+        originalMax = panel.offsetMax;
+        zoomProgress = 0;
+        closing = false;
+        inputShield.gameObject.SetActive(true);
+        inputShield.SetAsLastSibling();
+        panel.SetAsLastSibling();
+        ApplyZoom();
+        panel.gameObject.SetActive(true);
+    }
+
+    private void ApplyZoom()
+    {
+        // Zoom from the visible portion of the selected instrument's column.
+        var parent = (RectTransform)zoomPanel.parent;
+        Vector2 low = parent.InverseTransformPoint(previewWindow.TransformPoint(previewWindow.rect.min));
+        Vector2 high = parent.InverseTransformPoint(slide.TransformPoint(slide.rect.max));
+        float t = Mathf.SmoothStep(0, 1, zoomProgress);
+        zoomPanel.offsetMin = Vector2.Lerp(low - parent.rect.min, originalMin, t);
+        zoomPanel.offsetMax = Vector2.Lerp(high - parent.rect.max, originalMax, t);
+    }
+
+    private void EndZoom()
+    {
+        if (!zoomPanel) return;
+        zoomPanel.gameObject.SetActive(false);
+        zoomPanel.offsetMin = originalMin;
+        zoomPanel.offsetMax = originalMax;
+        zoomPanel = null;
+        inputShield.gameObject.SetActive(false);
+    }
+
+    private void OnDisable()
+    {
+        if (zoomPanel && monitor) monitor.ExitFullscreen();
+        EndZoom();
+        ResetPreview();
+    }
+
+    private void ResetPreview()
+    {
+        if (selected >= 0 && instruments[selected]) instruments[selected].gameObject.SetActive(false);
+        selected = -1;
+        progress = 0;
+        if (slide) slide.gameObject.SetActive(false);
+    }
+
+    private void Update()
+    {
+        if (zoomPanel)
+        {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+                monitor.ExitFullscreen();
+            if (!closing && zoomProgress >= 1f) return;
+            zoomProgress = Mathf.MoveTowards(zoomProgress, closing ? 0 : 1,
+                Time.unscaledDeltaTime / Mathf.Max(.01f, zoomDuration));
+            ApplyZoom();
+            if (closing && zoomProgress <= 0) EndZoom();
+            return;
+        }
+        if (!consoleRoot || !consoleRoot.gameObject.activeInHierarchy) return;
+        RefreshHistory();
+        RefreshInstruments();
+        int hovered = -1;
+        bool overSlide = false;
+        // Shared boundary includes the visual padding between the buttons and the log.
+        if (Application.isFocused && Mouse.current != null &&
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(consoleRoot,
+                Mouse.current.position.ReadValue(), null, out Vector2 point) && consoleRoot.rect.Contains(point))
+        {
+            Vector2 uv = Rect.PointToNormalized(consoleRoot.rect, point);
+            if (uv.y < InstrumentHeight)
+                hovered = Mathf.Min(instruments.Length - 1, (int)(uv.x * instruments.Length));
+            else
+            {
+                if (selected >= 0)
+                {
+                    Vector3 local = previewWindow.InverseTransformPoint(consoleRoot.TransformPoint(point));
+                    Rect bounds = previewWindow.rect;
+                    // Include the small gap above the button, but only in this column.
+                    overSlide = local.x >= bounds.xMin && local.x <= bounds.xMax &&
+                        local.y <= bounds.yMax + slide.anchoredPosition.y;
+                }
+                if (!overSlide)
+                {
+                    float wheel = Mouse.current.scroll.ReadValue().y;
+                    if (wheel != 0) ScrollHistory(wheel > 0 ? 3 : -3);
+                }
+            }
+        }
+
+        if (hovered >= 0 && hovered != selected && instruments[hovered])
+        {
+            ResetPreview();
+            selected = hovered;
+            var tile = instrumentTiles[selected];
+            Place(previewWindow, tile.anchorMin.x, InstrumentHeight, tile.anchorMax.x, 1);
+            slide.gameObject.SetActive(true);
+            instruments[selected].gameObject.SetActive(true);
+        }
+        if (selected < 0) return;
+        bool keepOpen = hovered == selected || overSlide;
+        progress = Mathf.MoveTowards(progress, keepOpen ? 1f : 0f,
+            Time.unscaledDeltaTime / Mathf.Max(.01f, slideDuration));
+        slide.anchoredPosition = Vector2.down * slide.rect.height * (1f - Mathf.SmoothStep(0, 1, progress));
+        if (!keepOpen && progress <= 0) ResetPreview();
+    }
+    public enum CommandStatus { Waiting, InProgress, Completed, Failed, Cancelled }
+
+    private sealed class CommandEntry
+    {
+        public string time, unit, description;
+        public CommandStatus status;
+    }
+
+    private const int VisibleRows = 9;
+    private readonly List<CommandEntry> commands = new List<CommandEntry>();
+    [SerializeField] private TextMeshProUGUI[] cells = new TextMeshProUGUI[VisibleRows * 4];
+    [SerializeField] private TextMeshProUGUI historyRange;
+    private int rowsFromLatest;
+    private bool historyDirty = true;
+
+    public void RecordCommand(string command)
+    {
+        RecordCommand("-", command);
+    }
+
+    // IDs are one-based and stable for the lifetime of this dashboard.
+    public int RecordCommand(string unit, string command, CommandStatus status = CommandStatus.Waiting)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return 0;
+        commands.Add(new CommandEntry
+        {
+            time = System.DateTime.Now.ToString("HH:mm:ss"),
+            unit = string.IsNullOrWhiteSpace(unit) ? "-" : unit.Trim(),
+            description = command.Trim(),
+            status = status
+        });
+        if (rowsFromLatest > 0) rowsFromLatest++;
+        historyDirty = true;
+        return commands.Count;
+    }
+
+    public bool UpdateCommandStatus(int id, CommandStatus status)
+    {
+        if (id <= 0 || id > commands.Count) return false;
+        commands[id - 1].status = status;
+        historyDirty = true;
+        return true;
+    }
+
+    private void ScrollHistory(int rows)
+    {
+        rowsFromLatest = Mathf.Clamp(rowsFromLatest + rows, 0, Mathf.Max(0, commands.Count - VisibleRows));
+        historyDirty = true;
+        RefreshHistory();
+    }
+
+    private void RefreshHistory()
+    {
+        if (!historyDirty || !historyRange) return;
+        historyDirty = false;
+        int end = commands.Count - rowsFromLatest;
+        int start = Mathf.Max(0, end - VisibleRows);
+        historyRange.text = end == 0 ? "명령 기록 없음" : $"{start + 1} - {end} / {commands.Count}";
+        for (int row = 0; row < VisibleRows; row++)
+        {
+            if (start + row >= end)
+            {
+                for (int col = 0; col < 4; col++) cells[row * 4 + col].text = "";
+                continue;
+            }
+            var command = commands[start + row];
+            var (state, color) = command.status switch
+            {
+                CommandStatus.InProgress => ("진행 중", new Color32(99, 193, 255, 255)),
+                CommandStatus.Completed => ("완료", new Color32(104, 231, 171, 255)),
+                CommandStatus.Failed => ("실패", new Color32(255, 117, 120, 255)),
+                CommandStatus.Cancelled => ("취소", new Color32(163, 173, 190, 255)),
+                _ => ("대기 중", new Color32(255, 199, 111, 255))
+            };
+            cells[row * 4 + 0].text = command.time;
+            cells[row * 4 + 1].text = command.unit;
+            cells[row * 4 + 2].text = command.description;
+            cells[row * 4 + 3].text = state;
+            cells[row * 4 + 2].color = cells[row * 4 + 3].color = color;
+        }
+    }
+
+    private static void Place(RectTransform rect, float left, float bottom, float right, float top)
+    {
+        rect.anchorMin = new Vector2(left, bottom);
+        rect.anchorMax = new Vector2(right, top);
+        rect.offsetMin = new Vector2(3, 3);
+        rect.offsetMax = new Vector2(-3, -3);
+    }
+
+    private void BindDashboard()
+    {
+        instruments = new[] { canvas.radarPanel, canvas.soundSensePanel, canvas.statusPanel };
+        radarSource = canvas.radarPanel ? canvas.radarPanel.GetComponentInChildren<WarSim.Radar.RadarController>(true) : null;
+        var expand = slide.Find("ExpandInstrument").GetComponent<Button>();
+        expand.onClick.RemoveListener(ExpandSelected);
+        expand.onClick.AddListener(ExpandSelected);
+        foreach (var panel in instruments)
+        {
+            if (!panel) continue;
+            var root = canvas.GetFullscreenPanel(panel.Type);
+            if (!root) continue;
+            var close = root.transform.Find("CloseInstrument").GetComponent<Button>();
+            close.onClick.RemoveListener(CloseInstrument);
+            close.onClick.AddListener(CloseInstrument);
+        }
+        BindIcon(0, radarBarIcon);
+        BindIcon(1, soundBarIcon);
+        BindIcon(2, batteryBarIcon);
+        if (soundDb.HasValue) soundValue.text = $"{soundDb} dB";
+        if (batteryPercent.HasValue) batteryValue.text = $"배터리 {batteryPercent}%";
+        RefreshHistory();
+        RefreshInstruments();
+    }
+
+    private void BindIcon(int slot, Sprite sprite)
+    {
+        if (sprite) instrumentTiles[slot].Find("Icon").GetComponent<Image>().sprite = sprite;
+    }
+
+    private void ExpandSelected()
+    {
+        if (selected < 0 || zoomPanel) return;
+        var panel = instruments[selected];
+        monitor.OpenPanelFullscreen(panel, panel.Type, null);
+    }
+
+    private void CloseInstrument() => monitor.ExitFullscreen();
+
+    [Header("Operator")]
+    [SerializeField] private RenderTexture operatorFeed;
+    [SerializeField] private AudioSource operatorVoice;
+
+    private sealed class OperatorView
+    {
+        public TextMeshProUGUI state;
+        public readonly RectTransform[] bars = new RectTransform[32];
+        public bool receiving;
+    }
+
+    private readonly List<OperatorView> operatorViews = new List<OperatorView>(2);
+    private readonly float[] voiceSamples = new float[1024];
+    private float nextVoiceRefresh;
+
+    private void BindOperatorView(CCTVPanel panel)
+    {
+        if (!panel) return;
+        var body = panel.Body;
+        var portrait = body.Find("OperatorPortrait");
+        var feed = portrait.Find("LiveFeed").GetComponent<RawImage>();
+        feed.texture = operatorFeed;
+        feed.gameObject.SetActive(operatorFeed != null);
+        portrait.GetComponent<Image>().enabled = !operatorFeed;
+        if (operatorFeed)
+            feed.GetComponent<AspectRatioFitter>().aspectRatio = (float)operatorFeed.width / operatorFeed.height;
+        var strip = body.Find("OperatorComms");
+        var view = new OperatorView { state = strip.Find("State").GetComponent<TextMeshProUGUI>() };
+        var wave = strip.Find("Waveform");
+        for (int i = 0; i < view.bars.Length; i++)
+            view.bars[i] = (RectTransform)wave.GetChild(i);
+        operatorViews.Add(view);
+    }
+
+    private void LateUpdate()
+    {
+        if (Time.unscaledTime < nextVoiceRefresh) return;
+        nextVoiceRefresh = Time.unscaledTime + 1f / 30f;
+        foreach (var view in operatorViews)
+        {
+            if (!view.state || !view.state.isActiveAndEnabled) continue;
+            bool playing = operatorVoice && operatorVoice.isActiveAndEnabled &&
+                operatorVoice.isPlaying && !operatorVoice.mute;
+            if (!playing && !view.receiving) continue;
+            if (playing) operatorVoice.GetOutputData(voiceSamples, 0);
+            int stride = voiceSamples.Length / view.bars.Length;
+            bool receiving = false;
+            for (int i = 0; i < view.bars.Length; i++)
+            {
+                float peak = 0;
+                if (playing)
+                    for (int j = i * stride; j < (i + 1) * stride; j++)
+                        peak = Mathf.Max(peak, Mathf.Abs(voiceSamples[j]));
+                if (peak < .001f) peak = 0;
+                receiving |= peak > 0;
+                float half = .48f * Mathf.Clamp01(Mathf.Sqrt(peak) * 1.6f);
+                var bar = view.bars[i];
+                bar.anchorMin = new Vector2(bar.anchorMin.x, .5f - half);
+                bar.anchorMax = new Vector2(bar.anchorMax.x, .5f + half);
+            }
+            if (view.receiving == receiving) continue;
+            view.receiving = receiving;
+            view.state.text = receiving ? "COMMS  /  수신 중" : "COMMS  /  대기";
+            view.state.color = receiving ? new Color32(106, 228, 216, 255) : new Color32(148, 177, 196, 255);
+        }
+    }
+
+    [Header("Instrument Bar Icons")]
+    [SerializeField] private Sprite radarBarIcon;
+    [SerializeField] private Sprite soundBarIcon;
+    [SerializeField] private Sprite batteryBarIcon;
+
+    [SerializeField] private TextMeshProUGUI radarValue, soundValue, batteryValue;
+    private WarSim.Radar.RadarController radarSource;
+    private float nextRadarRefresh;
+    private int? previousCount;
+    private int? soundDb, batteryPercent;
+
+    public void SetSoundLevel(float decibels)
+    {
+        int value = Mathf.RoundToInt(decibels);
+        if (soundDb == value && soundValue) return;
+        soundDb = value;
+        if (soundValue) soundValue.text = $"{value} dB";
+    }
+
+    public void SetBatteryPercent(float percent)
+    {
+        int value = Mathf.Clamp(Mathf.RoundToInt(percent), 0, 100);
+        if (batteryPercent == value && batteryValue) return;
+        batteryPercent = value;
+        if (batteryValue) batteryValue.text = $"배터리 {value}%";
+    }
+
+    private void RefreshInstruments()
+    {
+        if (!radarSource || Time.unscaledTime < nextRadarRefresh) return;
+        nextRadarRefresh = Time.unscaledTime + .25f;
+        int? count = radarSource.CountTargetsInRange();
+        if (previousCount == count) return;
+        previousCount = count;
+        radarValue.text = count.HasValue ? $"범위 내 {count.Value:00}개" : "범위 내 --개";
     }
 
     private Sprite IconAt(int index)

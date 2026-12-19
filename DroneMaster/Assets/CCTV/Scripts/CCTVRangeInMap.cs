@@ -10,7 +10,7 @@ public class CCTVRangeInMap : MonoBehaviour
     public MapView[] mapViews;
     public Sprite sectorSprite;
 
-    [Header("Coverage")]
+    [Header("RadarOption")]
     [Min(1f)] public float rangeMeters = 1000f;
     [Range(1f, 90f)] public float minimumDisplayedFov = 10f;
     public Color sectorColor = new Color(1f, 1f, 1f, 0.65f);
@@ -92,9 +92,9 @@ public class CCTVRangeInMap : MonoBehaviour
             {
                 Camera camera = cameras[cameraIndex];
                 if (camera == null || FindSector(camera, mapView) != null) continue;
-                RectTransform rect = FindOrCreateSectorRect(content, $"CCTVRange_{cameraIndex}_{camera.name}");
+                RectTransform rect = content.Find($"CCTVRange_{cameraIndex}") as RectTransform;
                 if (rect == null) continue;
-                rect.SetParent(content, false);
+
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
                 // Radar_Sector90 is centered in its texture and its wedge begins at
                 // the texture midpoint. A centered RectTransform pivot keeps that
@@ -131,33 +131,6 @@ public class CCTVRangeInMap : MonoBehaviour
 
             DisableLegacyCoverageImages(child);
         }
-    }
-
-    private static RectTransform FindOrCreateSectorRect(RectTransform content, string objectName)
-    {
-        RectTransform firstMatch = null;
-        for (int i = 0; i < content.childCount; i++)
-        {
-            Transform child = content.GetChild(i);
-            if (child.name != objectName) continue;
-
-            RectTransform candidate = child as RectTransform;
-            if (candidate == null) continue;
-            if (firstMatch == null)
-                firstMatch = candidate;
-            else
-                candidate.gameObject.SetActive(false);
-        }
-
-        if (firstMatch != null)
-        {
-            firstMatch.gameObject.SetActive(true);
-            return firstMatch;
-        }
-
-        GameObject sectorObject = new GameObject(objectName,
-            typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        return sectorObject.GetComponent<RectTransform>();
     }
 
     private SectorView FindSector(Camera camera, MapView mapView)

@@ -1204,6 +1204,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 195710053}
     - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
+      propertyPath: baseCamp
+      value: 
+      objectReference: {fileID: 1481609890}
+    - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
       propertyPath: mapCanvas
       value: 
       objectReference: {fileID: 195710052}
@@ -1291,7 +1295,7 @@ MonoBehaviour:
   noHitHeight: 0
   emptyColor: {r: 0.2, g: 0.32, b: 0.45, a: 1}
   sun: {fileID: 410087040}
-  outputFolder: Assets/Maps/Baked
+  bakedMap: {fileID: 0}
 --- !u!4 &1766349620
 Transform:
   m_ObjectHideFlags: 0

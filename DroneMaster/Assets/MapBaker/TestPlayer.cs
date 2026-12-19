@@ -14,7 +14,10 @@ public class TestPlayer : MonoBehaviour
 
         inputHandler = GetComponent<DefenceInputHandler>();
     }
-
+    private void Start()
+    {
+       
+    }
     private void Update()
     {
         if (inputHandler == null) return;

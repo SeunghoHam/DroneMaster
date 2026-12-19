@@ -17,6 +17,7 @@ public class MapBakerEditor : Editor
     public override void OnInspectorGUI()
     {
         DrawDefaultInspector();
+        EditorGUILayout.LabelField("Output Folder", ((MapBaker)target).OutputFolder);
         EditorGUILayout.Space();
         using (new EditorGUI.DisabledScope(!Application.isPlaying))
         {
@@ -45,7 +46,7 @@ public static class MapSetupTools
     [MenuItem("Tools/Map/Create Map Scene Setup")]
     static void CreateSceneSetup()
     {
-        var baker = Object.FindFirstObjectByType<MapBaker>();
+        var baker = Object.FindAnyObjectByType<MapBaker>();
         if (baker == null)
         {
             var go = new GameObject("MapBaker");
@@ -68,16 +69,16 @@ public static class MapSetupTools
     {
         var bounds = new Bounds();
         bool hasBounds = false;
-        foreach (var terrain in Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None))
+        foreach (var terrain in Object.FindObjectsByType<Terrain>())
         {
             if (terrain.terrainData == null) continue;
             var size = terrain.terrainData.size;
             var b = new Bounds(terrain.transform.position + new Vector3(size.x, size.y, size.z) * 0.5f, size);
             Encapsulate(ref bounds, ref hasBounds, b);
         }
-        foreach (var renderer in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+        foreach (var renderer in Object.FindObjectsByType<Renderer>())
             if (renderer.enabled && renderer.gameObject.activeInHierarchy) Encapsulate(ref bounds, ref hasBounds, renderer.bounds);
-        foreach (var collider in Object.FindObjectsByType<Collider>(FindObjectsSortMode.None))
+        foreach (var collider in Object.FindObjectsByType<Collider>())
             if (collider.enabled && collider.gameObject.activeInHierarchy) Encapsulate(ref bounds, ref hasBounds, collider.bounds);
 
         if (!hasBounds)
@@ -93,7 +94,7 @@ public static class MapSetupTools
         baker.mapSize = sizeXZ;
         baker.topY = bounds.max.y + margin;
         baker.bottomY = bounds.min.y - margin;
-        baker.sun = Object.FindFirstObjectByType<Light>();
+        baker.sun = Object.FindAnyObjectByType<Light>();
     }
 
     /// <summary>
@@ -160,7 +161,7 @@ public static class MapSetupTools
     /// <param name="baker"></param>
     static void CreateMapUI(MapBaker baker)
     {
-        var canvas = Object.FindFirstObjectByType<Canvas>();
+        var canvas = Object.FindAnyObjectByType<Canvas>();
         if (canvas == null)
         {
             /*
@@ -177,7 +178,7 @@ public static class MapSetupTools
         }
         Undo.RecordObject(canvas.transform, "Normalize Map Canvas Scale");
         canvas.transform.localScale = Vector3.one;
-        if (Object.FindFirstObjectByType<EventSystem>() == null)
+        if (Object.FindAnyObjectByType<EventSystem>() == null)
         {
             var eventGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
             Undo.RegisterCreatedObjectUndo(eventGo, "Create Map Event System");
@@ -192,8 +193,6 @@ public static class MapSetupTools
             existingRect.pivot = new Vector2(0.5f, 0.5f);
             existingRect.anchoredPosition = Vector2.zero;
             existingRect.sizeDelta = Vector2.zero;
-            baker.outputFolder = "Assets/Maps/Baked";
-            EditorUtility.SetDirty(baker);
             return;
         }
 
@@ -266,8 +265,24 @@ public static class MapSetupTools
         so.FindProperty("viewport").objectReferenceValue = panelRect;
         so.ApplyModifiedProperties();
         EditorUtility.SetDirty(view);
-        baker.outputFolder = "Assets/Maps/Baked";
-        EditorUtility.SetDirty(baker);
+    }
+}
+
+// Include the scene's map in the player without changing the source scene or shared prefab.
+public sealed class SceneMapBuildProcessor : UnityEditor.Build.IProcessSceneWithReport
+{
+    public int callbackOrder => 0;
+
+    public void OnProcessScene(UnityEngine.SceneManagement.Scene scene, UnityEditor.Build.Reporting.BuildReport report)
+    {
+        if (report == null) return;
+        foreach (var root in scene.GetRootGameObjects())
+        foreach (var baker in root.GetComponentsInChildren<MapBaker>(true))
+        {
+            if (!baker.SceneMap)
+                Debug.LogWarning($"[Map] Bake Map 필요: {baker.OutputFolder}/MapInfo.asset", baker);
+            baker.BindForBuild();
+        }
     }
 }
 #endif

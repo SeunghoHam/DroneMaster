@@ -473,6 +473,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7c3a5e09c00b4428aefb3319da27965b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CCTVMonitor
+  baseCamp: {fileID: 0}
   cameras: []
   mapCanvas: {fileID: 0}
   renderTextureSize: 513

@@ -12,7 +12,15 @@ using UnityEngine;
 /// 
 /// MapView에서 생성되어있는 MapMarker들을 종합해서 그림
 /// </summary>
-public class MapMarker : MonoBehaviour
+/// 
+
+
+// Unity에서 Domain Reload를 비활성화하면 플레이 모드를 종료하고 다시 실행해도 정적 데이터가 남을 수 있습니다.
+// 이를 방지하기 위해 Unity 분석기가 정적 데이터의 정리 방식을 명시하도록 요구하면서 발생한 경고입니다.
+// AutoStaticsCleanup속성 추가
+// partial 클래스 추가
+[Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+public partial class MapMarker : MonoBehaviour
 {
     public enum Kind
     {

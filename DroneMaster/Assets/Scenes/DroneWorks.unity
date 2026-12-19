@@ -1204,6 +1204,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 195710053}
     - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
+      propertyPath: baseCamp
+      value:
+      objectReference: {fileID: 1481609890}
+    - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
       propertyPath: mapCanvas
       value: 
       objectReference: {fileID: 195710052}

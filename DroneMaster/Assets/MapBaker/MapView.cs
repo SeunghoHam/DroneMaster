@@ -19,7 +19,7 @@ public class MapView : MonoBehaviour, IDragHandler
 {
     const float MapContentDimension = 1080f;
 
-    [SerializeField] MapInfo mapInfo; // Play -> Bake 후 직접연결 필요함
+    [SerializeField] MapInfo mapInfo; // Fallback for standalone views in scenes without a MapBaker.
     [SerializeField] UnityEngine.UI.RawImage mapImage;   // Content 오브젝트의 RawImage
     [SerializeField] RectTransform viewport;             // 비워 두면 이 오브젝트 자신
     [SerializeField] float minZoom = 1f;
@@ -41,6 +41,7 @@ public class MapView : MonoBehaviour, IDragHandler
     float zoom = 1f;
     float canvasScale = 1f;
     bool interactionEnabled;
+    bool started;
 
     public RectTransform ContentRect => content;
     public MapInfo Info => mapInfo;
@@ -72,6 +73,27 @@ public class MapView : MonoBehaviour, IDragHandler
 
     void Start()
     {
+        started = true;
+        foreach (var root in gameObject.scene.GetRootGameObjects())
+        {
+            var baker = root.GetComponentInChildren<MapBaker>(true);
+            if (!baker) continue;
+            mapInfo = baker.SceneMap;
+            if (!mapInfo)
+            {
+                Debug.LogWarning($"[MapView] {baker.OutputFolder}/MapInfo.asset 없음. Bake Map을 실행하세요.", this);
+                if (mapImage) mapImage.enabled = false;
+                return;
+            }
+            break;
+        }
+        ApplySceneMap(mapInfo);
+    }
+
+    public void ApplySceneMap(MapInfo info)
+    {
+        mapInfo = info;
+        if (!started) return;
         if (mapInfo == null || mapImage == null)
         {
             Debug.LogError("[MapView] Map Info 에 MapInfo 에셋을, Map Image 에 Content의 RawImage를 연결하세요.", this);
@@ -100,14 +122,18 @@ public class MapView : MonoBehaviour, IDragHandler
         if (canvas != null) canvasScale = canvas.rootCanvas.scaleFactor;
 
         // 머티리얼 인스턴스를 만들어 베이크 결과를 연결 (원본 머티리얼 보호)
-        mapMaterial = new Material(sourceMaterial);
+        if (!mapMaterial) mapMaterial = new Material(sourceMaterial);
         mapMaterial.SetTexture("_HeightTex", mapInfo.heightMap);
         mapMaterial.SetFloat("_MapSizeMeters", mapInfo.mapSize);
         mapMaterial.SetFloat("_HeightMin", mapInfo.minHeight);
         mapMaterial.SetFloat("_HeightMax", mapInfo.maxHeight);
         mapImage.material = mapMaterial;
+        mapImage.enabled = true;
         mapImage.texture = mapInfo.colorMap; // mapinfo의 colormap을 RawImage의 텍스쳐로 사용한다.
         
+        foreach (var entry in entries)
+            if (entry.root) Destroy(entry.root.gameObject);
+        entries.Clear();
         BuildMarkers();
         ApplyZoom();
     }

@@ -208,9 +208,29 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4000000001}
     m_Modifications:
+    - target: {fileID: 1140000005, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: rangeMeters
+      value: 100
+      objectReference: {fileID: 0}
     - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: 'panelTitles.Array.data[0]'
       value: "\uC9C0\uB3C4"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: 'panelTitles.Array.data[1]'
+      value: "CCTV 01 -  \uBD81"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: 'panelTitles.Array.data[2]'
+      value: "CCTV 02 - \uC11C"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: 'panelTitles.Array.data[3]'
+      value: "CCTV 03 - \uB3D9"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: 'panelTitles.Array.data[4]'
+      value: "CCTV 04 - \uB0A8"
       objectReference: {fileID: 0}
     - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: 'panelTitles.Array.data[8]'

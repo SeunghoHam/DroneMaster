@@ -78,6 +78,27 @@ namespace WarSim.Radar
         public float DetectionRange(float crossSection) =>
             referenceRangeMeters * Mathf.Pow(Mathf.Max(crossSection, 0.0001f), 0.25f) * RangeScale;
 
+        // The instrument bar remains visible while the sweep panel is inactive.
+        public int? CountTargetsInRange()
+        {
+            if (!uiManager) uiManager = GetComponentInParent<UIManager>(true);
+            Transform origin = uiManager ? uiManager.RadarOrigin : null;
+            if (!origin) return null;
+            int count = 0;
+            Vector3 center = origin.position;
+            foreach (var target in RadarTrackable.All)
+            {
+                if (!target) continue;
+                Vector3 delta = target.transform.position - center;
+                delta.y = 0;
+                if (InRange(delta.magnitude, target)) count++;
+            }
+            return count;
+        }
+
+        private bool InRange(float distance, RadarTrackable target) =>
+            distance <= displayRangeMeters && distance <= DetectionRange(target.crossSection);
+
         void Update()
         {
             UpdateNoise();
@@ -97,7 +118,7 @@ namespace WarSim.Radar
                 float bearing = Mathf.Repeat(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg + northOffsetDeg, 360f);
 
                 if (!sweep.Crossed(bearing)) continue;                       // 스윕이 지나갈 때만 갱신
-                if (dist > displayRangeMeters || dist > DetectionRange(t.crossSection)) continue;
+                if (!InRange(dist, t)) continue;
 
                 float rad = bearing * Mathf.Deg2Rad;
                 Vector2 pos = new Vector2(Mathf.Sin(rad), Mathf.Cos(rad)) * (dist / displayRangeMeters * plotRadiusPx);

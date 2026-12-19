@@ -6,6 +6,8 @@ using UnityEngine.UI;
 /// <summary>Connects CCTV feeds to prebuilt dashboard/fullscreen panels and handles mode switching.</summary>
 public class CCTVMonitor : MonoBehaviour
 {
+    [SerializeField, Tooltip("게임 시작 시 CCTVobj를 이 Transform의 월드 위치로 이동합니다. 비워 두면 현재 위치를 유지합니다.")]
+    private Transform baseCamp;
     [SerializeField] private Camera[] cameras;
     [Tooltip("Assign the CCTVMapCanvas instance from the active scene. A prefab-asset reference is detected and replaced with a scene instance at runtime.")]
     [SerializeField] private GameObject mapCanvas;
@@ -18,6 +20,18 @@ public class CCTVMonitor : MonoBehaviour
     private readonly List<bool> ownsRenderTextures = new List<bool>();
     private readonly Dictionary<Camera, Quaternion> startingRotations = new Dictionary<Camera, Quaternion>();
     private readonly Dictionary<Camera, Vector2> rotationOffsets = new Dictionary<Camera, Vector2>();
+    private readonly Dictionary<Camera, float> baseLens = new Dictionary<Camera, float>();
+    private readonly HashSet<Camera> recordingFeeds = new HashSet<Camera>();
+
+    // Called by the recorder when capture actually starts or stops.
+    public void SetRecordingIndicator(Camera camera, bool recording)
+    {
+        if (!camera) return;
+        if (recording) recordingFeeds.Add(camera);
+        else recordingFeeds.Remove(camera);
+    }
+
+    public bool IsRecording(Camera camera) => recordingFeeds.Contains(camera);
 
     private CCTVMonitorCanvas monitorCanvas;
     private RawImage[] dashboardFeedViews = new RawImage[0];
@@ -35,6 +49,9 @@ public class CCTVMonitor : MonoBehaviour
 
     private void Awake()
     {
+        if (baseCamp != null)
+            transform.position = baseCamp.position;
+
         CCTVMonitorCanvas canvas = GetAssignedCanvas();
         if (canvas == null)
         {
@@ -72,6 +89,7 @@ public class CCTVMonitor : MonoBehaviour
         {
             if (camera == null) continue;
             startingRotations[camera] = camera.transform.localRotation;
+            baseLens[camera] = LensSize(camera);
             rotationOffsets[camera] = Vector2.zero;
             AudioListener listener = camera.GetComponent<AudioListener>();
             if (listener != null) listener.enabled = false;
@@ -281,7 +299,7 @@ public class CCTVMonitor : MonoBehaviour
             return;
         }
 
-        ExitFullscreen();
+        if (panelLayouts.IsFullscreenOpen) ExitFullscreen();
         panelLayouts.OpenSingle(type, assignedFullscreenPanel);
         fullscreenPanelType = type;
         fullscreenFeedIndex = -1;
@@ -372,6 +390,20 @@ public class CCTVMonitor : MonoBehaviour
     private bool HasNonMapFullscreen()
     {
         return fullscreenPanelType.HasValue;
+    }
+
+    private static float LensSize(Camera camera) => camera.orthographic
+        ? camera.orthographicSize : Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f);
+
+    public float GetZoom(Camera camera) => baseLens.TryGetValue(camera, out float size)
+        ? size / Mathf.Max(.0001f, LensSize(camera)) : 1f;
+
+    public void ZoomCamera(Camera camera, float scroll)
+    {
+        if (!camera || scroll == 0 || !baseLens.TryGetValue(camera, out float size)) return;
+        float zoom = Mathf.Clamp(GetZoom(camera) + Mathf.Sign(scroll) * .25f, 1f, 4f);
+        if (camera.orthographic) camera.orthographicSize = size / zoom;
+        else camera.fieldOfView = 2f * Mathf.Atan(size / zoom) * Mathf.Rad2Deg;
     }
 
     public void RotateCamera(Camera camera, Vector2 pointerDelta)

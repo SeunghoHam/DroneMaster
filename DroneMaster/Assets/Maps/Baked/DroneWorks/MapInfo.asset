@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a94edb9b4b3634c4ebddf8d1d577d509, type: 3}
+  m_Name: MapInfo
+  m_EditorClassIdentifier: Assembly-CSharp::MapInfo
+  originXZ: {x: -10, y: -10}
+  mapSize: 120
+  minHeight: 0
+  maxHeight: 35.80529
+  colorMap: {fileID: 2800000, guid: ae00231036014b25804c70219be616a2, type: 3}
+  heightMap: {fileID: 2800000, guid: d3cbbb135c484eca8d8206486ae7381e, type: 2}

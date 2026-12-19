@@ -30,8 +30,24 @@ public class MapBaker : MonoBehaviour
     [Header("Color capture")]
     public Light sun;
 
-    [Header("Output")]
-    public string outputFolder = "Assets/Maps/Baked";
+    public string OutputFolder => $"Assets/Maps/Baked/{gameObject.scene.name}";
+    [SerializeField, HideInInspector] private MapInfo bakedMap;
+
+    public MapInfo SceneMap
+    {
+        get
+        {
+#if UNITY_EDITOR
+            return AssetDatabase.LoadAssetAtPath<MapInfo>(OutputFolder + "/MapInfo.asset");
+#else
+            return bakedMap;
+#endif
+        }
+    }
+
+#if UNITY_EDITOR
+    public void BindForBuild() => bakedMap = SceneMap;
+#endif
 
     [ContextMenu("Bake Map")]
     public void Bake()
@@ -269,6 +285,7 @@ public class MapBaker : MonoBehaviour
     void Save(Texture2D colorTexture, Texture2D heightTexture, float minHeight, float maxHeight)
     {
 #if UNITY_EDITOR
+        string outputFolder = OutputFolder;
         Directory.CreateDirectory(outputFolder);
         string colorPath = outputFolder + "/Color.png";
         string heightPath = outputFolder + "/MapHeight.asset";
@@ -306,6 +323,8 @@ public class MapBaker : MonoBehaviour
         info.heightMap = AssetDatabase.LoadAssetAtPath<Texture2D>(heightPath);
         EditorUtility.SetDirty(info);
         AssetDatabase.SaveAssetIfDirty(info);
+        foreach (var view in FindObjectsByType<MapView>(FindObjectsInactive.Include))
+            if (view.gameObject.scene == gameObject.scene) view.ApplySceneMap(info);
         Debug.Log($"[MapBaker] 완료: Y {minHeight:F1}m ~ {maxHeight:F1}m → {outputFolder}", this);
 #else
         Debug.LogError("[MapBaker] 에디터에서만 에셋으로 저장할 수 있습니다.", this);
