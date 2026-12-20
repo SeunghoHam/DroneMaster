@@ -18,6 +18,12 @@ public class CCTVMonitor : MonoBehaviour
     [SerializeField, Range(1f, 89f)] private float verticalRotationLimit = 80f;
     [SerializeField, Range(1f, 180f)] private float horizontalRotationLimit = 60f;
 
+    [Header("CCTV Refresh Rates")]
+    [SerializeField, Range(1, 120)] private int dashboardFps = 15;
+    [SerializeField, Range(1, 120)] private int controlFps = 30;
+    [SerializeField, Range(1, 120)] private int fullscreenFps = 60;
+    [SerializeField, Min(0f)] private float controlHoldSeconds = .35f;
+
     private sealed class Feed
     {
         public Camera Camera;
@@ -25,6 +31,19 @@ public class CCTVMonitor : MonoBehaviour
         public RenderTexture Texture;
         public bool OwnsTexture;
         public bool Suspended;
+        public int Rate;
+        public long LastTick;
+        public double ControlUntil;
+
+        public bool ShouldRender(double now, int fps, double phase)
+        {
+            // Stagger steady-state updates. Never accumulate missed frames.
+            long tick = (long)Math.Floor(now * fps + phase);
+            bool due = fps > 0 && (Rate != fps || tick != LastTick);
+            Rate = fps;
+            LastTick = tick;
+            return due;
+        }
     }
 
     private Feed[] feeds = Array.Empty<Feed>();
@@ -43,6 +62,16 @@ public class CCTVMonitor : MonoBehaviour
     }
 
     public bool IsRecording(Camera camera) => recordingFeeds.Contains(camera);
+
+    // A skipped render frame should not make the HUD report a disconnected camera.
+    public bool IsFeedOnline(Camera camera)
+    {
+        if (!camera || !camera.gameObject.activeInHierarchy || !camera.targetTexture) return false;
+        if (camera.enabled) return true;
+        foreach (var feed in feeds)
+            if (feed != null && feed.Camera == camera) return feed.Suspended && feed.Rate > 0;
+        return false;
+    }
 
     private CCTVMonitorCanvas monitorCanvas;
     private MapView fullscreenMapView;
@@ -77,15 +106,9 @@ public class CCTVMonitor : MonoBehaviour
         var mapViews = canvas.GetAllMapViews();
         foreach (var mapView in mapViews)
             mapView.SetInteractionEnabled(false);
+        canvas.DashboardMapView.SetZoomCenter(baseCamp ? baseCamp : transform);
 
-        if (cameras == null || cameras.Length == 0)
-        {
-            Camera[] found = GetComponentsInChildren<Camera>(true);
-            List<Camera> children = new List<Camera>();
-            foreach (Camera camera in found)
-                if (camera != null && camera.transform != transform) children.Add(camera);
-            cameras = children.ToArray();
-        }
+        cameras = ResolveCameras();
 
         foreach (Camera camera in cameras)
         {
@@ -110,8 +133,39 @@ public class CCTVMonitor : MonoBehaviour
 
         CCTVRangeInMap rangeInMap = canvas.GetComponent<CCTVRangeInMap>();
         if (rangeInMap != null)
-            rangeInMap.Initialize(cameras, mapViews);
+            rangeInMap.Initialize(cameras, mapViews, this);
     }
+
+    // A fullscreen map can suspend every video feed without disconnecting the cameras.
+    public bool CanMonitor(int index)
+    {
+        if (index >= cameras.Length || !cameras[index] || !cameras[index].gameObject.activeInHierarchy)
+            return false;
+        return cameras[index].enabled || (index < feeds.Length && feeds[index]?.Suspended == true);
+    }
+
+    private Camera[] ResolveCameras()
+    {
+        if (cameras != null && cameras.Length > 0) return cameras;
+        return Array.FindAll(GetComponentsInChildren<Camera>(true), c => c.transform != transform);
+    }
+
+#if UNITY_EDITOR
+    public Vector3[] GetBakeOrigins()
+    {
+        var sources = ResolveCameras();
+        var origins = new Vector3[Math.Min(4, sources.Length)];
+        for (int i = 0; i < origins.Length; i++)
+        {
+            if (!sources[i]) throw new InvalidOperationException($"CCTV {i + 1} 카메라가 없습니다.");
+            var pose = sources[i].transform;
+            origins[i] = pose.position;
+            if (!Application.isPlaying && baseCamp && pose.IsChildOf(transform))
+                origins[i] += baseCamp.position - transform.position;
+        }
+        return origins;
+    }
+#endif
 
     private CCTVMonitorCanvas GetAssignedCanvas()
     {
@@ -209,6 +263,7 @@ public class CCTVMonitor : MonoBehaviour
 
     private void LateUpdate()
     {
+        double now = Time.unscaledTimeAsDouble;
         bool showingConsole = panelLayouts && panelLayouts.isActiveAndEnabled;
         int enlarged = showingConsole ? panelLayouts.ActiveCameraIndex : -1;
         for (int i = 0; i < feeds.Length; i++)
@@ -216,10 +271,13 @@ public class CCTVMonitor : MonoBehaviour
             var feed = feeds[i];
             if (feed == null || !feed.Camera || !feed.View) continue;
 
-            bool needed = i == enlarged || feed.View.isActiveAndEnabled || recordingFeeds.Contains(feed.Camera)
+            bool priority = i == enlarged || recordingFeeds.Contains(feed.Camera);
+            bool needed = priority || feed.View.isActiveAndEnabled
                           || (showingConsole && panelLayouts.DisplaysOperatorFeed(feed.Texture))
                           || (uiManager && uiManager.UsesDroneFeed(feed.Texture));
-            if (!needed)
+            int fps = !needed ? 0 : priority
+                ? fullscreenFps : now < feed.ControlUntil ? controlFps : dashboardFps;
+            if (!feed.ShouldRender(now, fps, (double)i / feeds.Length))
             {
                 // Only resume cameras we suspended. A disabled source must remain offline.
                 if (feed.Camera.enabled)
@@ -316,14 +374,23 @@ public class CCTVMonitor : MonoBehaviour
     public void ZoomCamera(Camera camera, float scroll)
     {
         if (!camera || scroll == 0 || !baseLens.TryGetValue(camera, out float size)) return;
+        MarkControlled(camera);
         float zoom = Mathf.Clamp(GetZoom(camera) + Mathf.Sign(scroll) * .25f, 1f, 4f);
         if (camera.orthographic) camera.orthographicSize = size / zoom;
         else camera.fieldOfView = 2f * Mathf.Atan(size / zoom) * Mathf.Rad2Deg;
     }
 
+    private void MarkControlled(Camera camera)
+    {
+        foreach (var feed in feeds)
+            if (feed != null && feed.Camera == camera)
+                feed.ControlUntil = Time.unscaledTimeAsDouble + controlHoldSeconds;
+    }
+
     public void RotateCamera(Camera camera, Vector2 pointerDelta)
     {
         if (camera == null || !startingRotations.TryGetValue(camera, out Quaternion startRotation)) return;
+        MarkControlled(camera);
 
         Vector2 offset = rotationOffsets[camera];
         offset.x = Mathf.Clamp(offset.x + pointerDelta.x * rotationSensitivity, -horizontalRotationLimit, horizontalRotationLimit);

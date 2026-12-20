@@ -1,179 +1,98 @@
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
-/// <summary>Displays each CCTV camera's location and horizontal coverage on its map views.</summary>
+/// <summary>Combines the four baked line-of-sight channels with current camera frusta.</summary>
 public class CCTVRangeInMap : MonoBehaviour
 {
-    [Header("Sources - 플레이시 자동으로 카메라 및 패널 획득")]
+    [Header("Sources")]
     public Camera[] cameras;
     public MapView[] mapViews;
-    public Sprite sectorSprite;
-
-    [Header("RadarOption")]
     [Min(1f)] public float rangeMeters = 1000f;
-    [Range(1f, 90f)] public float minimumDisplayedFov = 10f;
-    public Color sectorColor = new Color(1f, 1f, 1f, 0.65f);
 
-    private readonly List<SectorView> sectorViews = new List<SectorView>();
-    private readonly Dictionary<RectTransform, (int first, int end)> mapSectors = new();
-    private int cameraCount;
-
-    private sealed class SectorView
+    [Header("Map Coverage")]
+    [Tooltip("Element 0~3 = CCTV 01~04. 지도와 CameraView 테두리가 같은 RGBA 색상을 사용합니다.")]
+    [SerializeField] private Color[] cameraColors =
     {
-        public int cameraIndex;
-        public Camera camera;
-        public RectTransform rect;
-        public Image image;
-        public (Vector3 position, Vector3 forward, float fov, float aspect) cameraState;
-        public (Vector2 size, Vector2 origin, float mapSize, float range, float minimumFov,
-            Color color, Sprite sprite) mapState;
-    }
+        new(.16f, 1f, .55f, .35f), new(.16f, .65f, 1f, .35f),
+        new(1f, .66f, .12f, .35f), new(.85f, .38f, 1f, .35f)
+    };
+    [SerializeField, Range(0, 1), Tooltip("미감시 영역의 검정색 불투명도. 0은 원래 지도, 1은 완전한 검정입니다.")]
+    private float unseenAlpha = .85f;
 
-    private void Awake()
+    private CCTVMonitor monitor;
+    private readonly Matrix4x4[] projections = new Matrix4x4[4];
+    private readonly Vector4[] origins = new Vector4[4];
+    private readonly Vector4[] colors = new Vector4[4];
+    private bool warned;
+
+    public Color GetCameraColor(int index) =>
+        index >= 0 && index < cameraColors.Length ? cameraColors[index] : Color.white;
+
+    public void Initialize(Camera[] sourceCameras, MapView[] sourceMaps, CCTVMonitor owner = null)
     {
-        if (sectorSprite == null)
-        {
-            sectorSprite = Resources.Load<Sprite>("Radar_Sector90");
-            if (sectorSprite == null)
-            {
-                Sprite[] sprites = Resources.LoadAll<Sprite>("Radar_Sector90");
-                foreach (Sprite sprite in sprites)
-                {
-                    if (sprite == null) continue;
-                    if (sprite.name == "Radar_Sector90_0")
-                    {
-                        sectorSprite = sprite;
-                        break;
-                    }
-                    if (sectorSprite == null) sectorSprite = sprite;
-                }
-            }
-        }
-
-        if (sectorSprite == null)
-            Debug.LogError("[CCTVRangeInMap] Radar_Sector90 sprite is not assigned and could not be loaded from Resources.", this);
-
-        if (cameras == null || cameras.Length == 0)
-        {
-            CCTVMonitor monitor = FindAnyObjectByType<CCTVMonitor>();
-            if (monitor != null) cameras = monitor.Cameras;
-        }
-    }
-
-    public void Initialize(Camera[] sourceCameras)
-    {
-        Initialize(sourceCameras, GetComponentsInChildren<MapView>(true));
-    }
-
-    public void Initialize(Camera[] sourceCameras, MapView[] sourceMapViews)
-    {
-        foreach (var sector in sectorViews)
-            if (sector.rect) sector.rect.gameObject.SetActive(false);
-        sectorViews.Clear();
-        mapSectors.Clear();
         cameras = sourceCameras;
-        cameraCount = cameras?.Length ?? 0;
-        mapViews = sourceMapViews;
+        mapViews = sourceMaps;
+        monitor = owner;
+    }
+
+    public void Initialize(Camera[] sourceCameras) =>
+        Initialize(sourceCameras, GetComponentsInChildren<MapView>(true));
+
+    private void OnDisable()
+    {
+        if (mapViews == null) return;
+        foreach (var map in mapViews)
+            if (map && map.DisplayMaterial) map.DisplayMaterial.SetFloat("_CoverageEnabled", 0);
     }
 
     private void LateUpdate()
     {
-        if (cameraCount != (cameras?.Length ?? 0)) Initialize(cameras, mapViews);
-        if (cameraCount == 0 || mapViews == null || !sectorSprite) return;
-
+        if (mapViews == null || cameras == null) return;
         foreach (var map in mapViews)
         {
-            // Fullscreen views get their content only on the first Start.
-            if (!map || !map.isActiveAndEnabled || !map.ContentRect || !map.ContentRect.gameObject.activeInHierarchy)
-                continue;
-            var content = map.ContentRect;
+            if (!map || !map.isActiveAndEnabled || !map.DisplayMaterial || !map.Info) continue;
+            var material = map.DisplayMaterial;
             var info = map.Info;
-            if (!info || info.mapSize <= 0f) continue;
-            if (!mapSectors.TryGetValue(content, out var slots))
-                mapSectors[content] = slots = BindMap(content);
-
-            var mapState = (content.rect.size, info.originXZ, info.mapSize, rangeMeters,
-                minimumDisplayedFov, sectorColor, sectorSprite);
-            for (int i = slots.first; i < slots.end; i++)
+            if (!info.visibilityMap || info.visibilityOrigins == null || info.visibilityOrigins.Length == 0)
             {
-                var sector = sectorViews[i];
-                if (!sector.image) continue;
-                var camera = cameras[sector.cameraIndex];
-                if (!camera)
+                material.SetFloat("_CoverageEnabled", 0);
+                WarnBake();
+                continue;
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                origins[i] = Vector4.zero;
+                if (i >= cameras.Length || !cameras[i]) continue;
+                var camera = cameras[i];
+                if (monitor ? !monitor.CanMonitor(i) : !camera.isActiveAndEnabled) continue;
+                Vector3 eye = camera.transform.position;
+                if (i >= info.visibilityOrigins.Length ||
+                    (eye - info.visibilityOrigins[i]).sqrMagnitude > .0001f)
                 {
-                    sector.camera = null;
-                    if (sector.rect.gameObject.activeSelf) sector.rect.gameObject.SetActive(false);
+                    WarnBake();
                     continue;
                 }
 
-                // Coverage still represents the camera when its video is not rendering.
-                var pose = camera.transform;
-                var cameraState = (pose.position, pose.forward, camera.fieldOfView, camera.aspect);
-                if (sector.camera == camera && sector.cameraState == cameraState && sector.mapState == mapState)
-                    continue;
-
-                sector.camera = camera;
-                sector.cameraState = cameraState;
-                sector.mapState = mapState;
-                if (!sector.rect.gameObject.activeSelf) sector.rect.gameObject.SetActive(true);
-                UpdateSector(sector, map);
-            }
-        }
-    }
-
-    private (int first, int end) BindMap(RectTransform content)
-    {
-        DisableLegacyCoverageImages(content);
-        int first = sectorViews.Count;
-        for (int i = 0; i < cameras.Length; i++)
-        {
-            var rect = content.Find($"CCTVRange_{i}") as RectTransform;
-            if (!rect) continue;
-            // The wedge starts at the texture midpoint, so keep its pivot at the camera.
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.localScale = Vector3.one;
-            rect.SetAsLastSibling();
-
-            if (!rect.TryGetComponent(out Image image)) image = rect.gameObject.AddComponent<Image>();
-            image.preserveAspect = false;
-            image.raycastTarget = false;
-            image.enabled = true;
-            sectorViews.Add(new SectorView { cameraIndex = i, rect = rect, image = image });
-        }
-        return (first, sectorViews.Count);
-    }
-
-    private static void DisableLegacyCoverageImages(Transform parent)
-    {
-        for (int i = 0; i < parent.childCount; i++)
-        {
-            Transform child = parent.GetChild(i);
-            if (child.name.EndsWith("_MapCoverage", System.StringComparison.Ordinal))
-            {
-                Image legacyImage = child.GetComponent<Image>();
-                if (legacyImage != null) legacyImage.enabled = false;
+                // CPU projection uses symmetric clip bounds on all three axes.
+                projections[i] = camera.projectionMatrix * camera.worldToCameraMatrix;
+                origins[i] = new Vector4(eye.x, eye.y, eye.z, rangeMeters * rangeMeters);
+                colors[i] = GetCameraColor(i);
             }
 
-            DisableLegacyCoverageImages(child);
+            material.SetTexture("_VisibilityMap", info.visibilityMap);
+            material.SetVector("_CoverageOrigin", new Vector4(info.originXZ.x, info.originXZ.y, 0, 0));
+            material.SetMatrixArray("_CoverageVP", projections);
+            material.SetVectorArray("_CoverageEyes", origins);
+            material.SetVectorArray("_CoverageColors", colors);
+            material.SetFloat("_UnseenAlpha", unseenAlpha);
+            material.SetFloat("_CoverageEnabled", 1);
         }
     }
 
-    private static void UpdateSector(SectorView sector, MapView map)
+    private void WarnBake()
     {
-        var (position, forward, fov, aspect) = sector.cameraState;
-        var state = sector.mapState;
-        sector.image.sprite = state.sprite;
-        sector.image.color = state.color;
-        forward.y = 0f;
-        if (forward.sqrMagnitude < 0.0001f) return;
-        float bearing = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 360f);
-        sector.rect.anchoredPosition = map.WorldToContentPosition(position);
-        sector.rect.localEulerAngles = new Vector3(0f, 0f, -bearing);
-
-        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.01f, aspect)) * Mathf.Rad2Deg;
-        horizontalFov = Mathf.Clamp(horizontalFov, state.minimumFov, 90f);
-        float diameter = 2f * state.range / state.mapSize * state.size.x;
-        sector.rect.sizeDelta = new Vector2(diameter * horizontalFov / 90f, diameter);
+        if (warned) return;
+        warned = true;
+        Debug.LogWarning("[CCTV] 가시성 데이터가 없거나 카메라 설치 위치가 달라졌습니다. Bake Map을 다시 실행하세요.", this);
     }
 }

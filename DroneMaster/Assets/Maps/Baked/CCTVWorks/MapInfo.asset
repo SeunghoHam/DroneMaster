@@ -18,3 +18,9 @@ MonoBehaviour:
   maxHeight: 35.80529
   colorMap: {fileID: 2800000, guid: 7e953b97bbb14017bbc21af6c2d5440d, type: 3}
   heightMap: {fileID: 2800000, guid: 7d6a709cfacf4e6dac57cbf6dfe269d5, type: 2}
+  visibilityMap: {fileID: 2800000, guid: c0ac1191052ebcd46ac5931fce3cef30, type: 2}
+  visibilityOrigins:
+  - {x: 10.7, y: 1, z: 77.4}
+  - {x: 10.7, y: 1, z: 77.4}
+  - {x: 10.7, y: 1, z: 77.4}
+  - {x: 10.7, y: 1, z: 77.4}

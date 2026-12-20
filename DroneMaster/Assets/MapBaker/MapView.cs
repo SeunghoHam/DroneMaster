@@ -22,8 +22,11 @@ public class MapView : MonoBehaviour, IDragHandler
     [SerializeField] MapInfo mapInfo; // Fallback for standalone views in scenes without a MapBaker.
     [SerializeField] UnityEngine.UI.RawImage mapImage;   // Content 오브젝트의 RawImage
     [SerializeField] RectTransform viewport;             // 비워 두면 이 오브젝트 자신
-    [SerializeField] float minZoom = 1f;
-    [SerializeField] float maxZoom = 4f;
+    [Header("Zoom Limits")]
+    [SerializeField, Min(0.01f), Tooltip("최소 배율. 1은 지도 전체가 들어오는 기본 크기입니다.")]
+    float minZoom = 1f;
+    [SerializeField, Min(0.01f), Tooltip("최대 확대 배율")]
+    float maxZoom = 4f;
 
     class Entry
     {
@@ -42,10 +45,25 @@ public class MapView : MonoBehaviour, IDragHandler
     float zoom = 1f;
     bool markersBuilt;
     bool interactionEnabled;
+    Transform zoomCenter;
     bool started;
 
     public RectTransform ContentRect => content;
     public MapInfo Info => mapInfo;
+    public Material DisplayMaterial => mapMaterial;
+
+    void OnValidate()
+    {
+        minZoom = Mathf.Max(.01f, minZoom);
+        maxZoom = Mathf.Max(minZoom, maxZoom);
+    }
+
+    // A fixed-center map accepts wheel input without enabling fullscreen markers or panning.
+    public void SetZoomCenter(Transform center)
+    {
+        zoomCenter = center;
+        if (content) ApplyZoom();
+    }
 
     public void SetViewport(RectTransform newViewport)
     {
@@ -155,7 +173,14 @@ public class MapView : MonoBehaviour, IDragHandler
     void Update()
     {
         // Poll the Input System directly so wheel zoom does not depend on Scroll EventSystem routing.
-        if (!interactionEnabled || content == null || viewport == null || Mouse.current == null) return;
+        if (content == null || viewport == null) return;
+        if (zoomCenter)
+        {
+            if (zoom < minZoom || zoom > maxZoom) ApplyZoom();
+            else CenterOnTarget();
+        }
+        else if (!interactionEnabled) return;
+        if (Mouse.current == null) return;
         float scroll = Mouse.current.scroll.ReadValue().y;
         if (Mathf.Abs(scroll) < 0.01f) return;
 
@@ -300,6 +325,12 @@ public class MapView : MonoBehaviour, IDragHandler
         if (direction == 0f) return;
         float newZoom = Mathf.Clamp(zoom * Mathf.Pow(1.15f, direction), minZoom, maxZoom);
         if (Mathf.Approximately(newZoom, zoom)) return;
+        if (zoomCenter)
+        {
+            zoom = newZoom;
+            ApplyZoom();
+            return;
+        }
 
         // Convert the pointer into viewport coordinates relative to the map's center.
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
@@ -316,16 +347,25 @@ public class MapView : MonoBehaviour, IDragHandler
 
     public void OnDrag(PointerEventData e)
     {
-        if (!interactionEnabled || content == null) return;
+        if (zoomCenter || !interactionEnabled || content == null) return;
         content.anchoredPosition += e.delta / (rootCanvas ? rootCanvas.scaleFactor : 1f);
         ClampPan();
     }
 
     void ApplyZoom()
     {
+        zoom = Mathf.Clamp(zoom, minZoom, maxZoom);
         content.localScale = Vector3.one * zoom;
-        ClampPan();
+        if (zoomCenter) CenterOnTarget();
+        else ClampPan();
         if (interactionEnabled) RefreshMarkers();
+    }
+
+    void CenterOnTarget()
+    {
+        // ClampPan would shift an off-center base away from the viewport center at low zoom.
+        Vector2 offset = -WorldToContentPosition(zoomCenter.position) * zoom;
+        if (content.anchoredPosition != offset) content.anchoredPosition = offset;
     }
 
     void RefreshMarkers()

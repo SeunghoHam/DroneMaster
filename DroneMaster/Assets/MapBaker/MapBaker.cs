@@ -30,6 +30,13 @@ public class MapBaker : MonoBehaviour
     [Header("Color capture")]
     public Light sun;
 
+    [Header("CCTV Visibility")]
+    [SerializeField, Tooltip("비워 두면 같은 씬의 CCTVMonitor를 사용합니다.")]
+    private CCTVMonitor visibilityMonitor;
+    [SerializeField, Range(128, 1024)] private int visibilityResolution = 512;
+    [SerializeField, Min(0f), Tooltip("지형 표면의 미세한 높이 오차 허용치 (m)")]
+    private float visibilityBias = .15f;
+
     public string OutputFolder => $"Assets/Maps/Baked/{gameObject.scene.name}";
     [SerializeField, HideInInspector] private MapInfo bakedMap;
 
@@ -47,6 +54,110 @@ public class MapBaker : MonoBehaviour
 
 #if UNITY_EDITOR
     public void BindForBuild() => bakedMap = SceneMap;
+
+    public void BakeVisibility(MapInfo info)
+    {
+        var monitor = visibilityMonitor;
+        if (!monitor)
+        {
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+            {
+                monitor = root.GetComponentInChildren<CCTVMonitor>(true);
+                if (monitor) break;
+            }
+        }
+        if (!monitor)
+        {
+            info.visibilityMap = null;
+            info.visibilityOrigins = null;
+            Debug.LogWarning("[MapBaker] CCTVMonitor가 없어 가시성 베이크를 건너뜁니다.", this);
+            return;
+        }
+
+        Vector3[] origins = monitor.GetBakeOrigins();
+        int size = Mathf.Clamp(visibilityResolution, 128, 1024);
+        var heights = info.heightMap.GetPixelData<float>(0).ToArray();
+        var rgba = new byte[size * size * 4];
+        var masks = new System.Collections.Generic.Dictionary<Vector3, byte[]>();
+        for (int channel = 0; channel < origins.Length; channel++)
+        {
+            var eye = origins[channel];
+            if (!masks.TryGetValue(eye, out var mask))
+            {
+                Vector2 uv = info.WorldToUV(eye);
+                if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1)
+                    throw new System.InvalidOperationException($"CCTV {channel + 1} 위치가 지도 범위 밖입니다: {eye}");
+                mask = ComputeVisibility(heights, info.heightMap.width, size, uv, eye.y, visibilityBias);
+                masks.Add(eye, mask);
+            }
+            for (int pixel = 0; pixel < mask.Length; pixel++)
+                rgba[4 * pixel + channel] = mask[pixel];
+        }
+
+        string path = OutputFolder + "/MapVisibility.asset";
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false, true)
+        {
+            name = "MapVisibility", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
+        };
+        texture.SetPixelData(rgba, 0);
+        texture.Apply(false, false);
+        var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (existing)
+        {
+            EditorUtility.CopySerialized(texture, existing);
+            DestroyImmediate(texture);
+            EditorUtility.SetDirty(existing);
+            AssetDatabase.SaveAssetIfDirty(existing);
+        }
+        else AssetDatabase.CreateAsset(texture, path);
+        info.visibilityMap = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        info.visibilityOrigins = origins;
+        Debug.Log($"[MapBaker] {path} / CCTV {origins.Length}대, 계산 위치 {masks.Count}개", this);
+    }
+
+    // Trace against the baked top surface, independent of camera orientation and zoom.
+    // Workers use only copied height samples and write disjoint output rows.
+    private static byte[] ComputeVisibility(float[] heights, int width, int size, Vector2 uv,
+        float eyeHeight, float bias)
+    {
+        var mask = new byte[size * size];
+        float eyeX = uv.x * width - .5f, eyeZ = uv.y * width - .5f;
+        float scale = (float)width / size;
+        float Height(float x, float z)
+        {
+            x = System.Math.Clamp(x, 0, width - 1);
+            z = System.Math.Clamp(z, 0, width - 1);
+            int left = System.Math.Min((int)x, width - 2);
+            int bottom = System.Math.Min((int)z, width - 2);
+            int i = bottom * width + left;
+            float a = heights[i] + (heights[i + 1] - heights[i]) * (x - left);
+            i += width;
+            float b = heights[i] + (heights[i + 1] - heights[i]) * (x - left);
+            return a + (b - a) * (z - bottom);
+        }
+
+        System.Threading.Tasks.Parallel.For(0, size, row =>
+        {
+            float z = (row + .5f) * scale - .5f;
+            for (int col = 0; col < size; col++)
+            {
+                float x = (col + .5f) * scale - .5f;
+                float dx = x - eyeX, dz = z - eyeZ;
+                float dy = Height(x, z) - eyeHeight;
+                int steps = (int)System.Math.Ceiling(System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dz)));
+                bool visible = true;
+                for (int k = 1; k < steps; k++)
+                {
+                    float t = (float)k / steps;
+                    if (Height(eyeX + dx * t, eyeZ + dz * t) <= eyeHeight + dy * t + bias) continue;
+                    visible = false;
+                    break;
+                }
+                mask[row * size + col] = visible ? (byte)255 : (byte)0;
+            }
+        });
+        return mask;
+    }
 #endif
 
     [ContextMenu("Bake Map")]
@@ -321,6 +432,7 @@ public class MapBaker : MonoBehaviour
         info.maxHeight = maxHeight;
         info.colorMap = AssetDatabase.LoadAssetAtPath<Texture2D>(colorPath);
         info.heightMap = AssetDatabase.LoadAssetAtPath<Texture2D>(heightPath);
+        BakeVisibility(info);
         EditorUtility.SetDirty(info);
         AssetDatabase.SaveAssetIfDirty(info);
         foreach (var view in FindObjectsByType<MapView>(FindObjectsInactive.Include))

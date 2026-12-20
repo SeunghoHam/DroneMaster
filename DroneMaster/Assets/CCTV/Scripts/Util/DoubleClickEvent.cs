@@ -1,8 +1,9 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-/// <summary>Opens the matching prebuilt fullscreen panel when a panel is double-clicked.</summary>
-public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler
+/// <summary>Routes panel double-clicks and operator release gestures.</summary>
+public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler, IPointerDownHandler,
+    IPointerUpHandler, IDragHandler
 {
     public enum EventType
     {
@@ -17,6 +18,13 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler
     [SerializeField] private EventType eventType;
     [SerializeField, Min(0.1f)] private float doubleClickInterval = 0.5f;
     [SerializeField, Min(1f)] private float clickDistanceThreshold = 30f;
+    [SerializeField, Min(1f), Tooltip("오퍼레이터 쓰다듬기로 인식할 최소 좌우 이동 폭 (화면 픽셀)")]
+    private float strokeThreshold = 24f;
+
+    /// <summary>Once per press: true during a stroke, false on a tap's release.</summary>
+    public event System.Action<bool> TouchOperator;
+    private int? operatorPointer;
+    private Vector2 minPoint, maxPoint;
 
     [Header("Fullscreen panels by event type")]
     public GameObject mapFullscreenPanel;
@@ -60,10 +68,50 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler
         HandlePointerClick(eventData);
     }
 
+    private void OnDisable()
+    {
+        operatorPointer = null;
+        lastClickTime = -1f;
+    }
+
+    public void OnPointerDown(PointerEventData e)
+    {
+        if (!targetPanel || targetPanel.Type != CCTVPanel.PanelType.Operator ||
+            e.button != PointerEventData.InputButton.Left || operatorPointer.HasValue) return;
+        operatorPointer = e.pointerId;
+        minPoint = maxPoint = e.position;
+    }
+
+    public void OnDrag(PointerEventData e)
+    {
+        if (operatorPointer != e.pointerId || e.button != PointerEventData.InputButton.Left) return;
+        minPoint = Vector2.Min(minPoint, e.position);
+        maxPoint = Vector2.Max(maxPoint, e.position);
+        Vector2 span = maxPoint - minPoint;
+        if (span.x < strokeThreshold || span.x <= span.y || !IsPointInsidePanel(e.position)) return;
+
+        // Consume the press so further drag events and release cannot also trigger a tap.
+        operatorPointer = null;
+        Debug.Log("오퍼레이터쓰다듬기", this);
+        TouchOperator?.Invoke(true);
+    }
+
+    public void OnPointerUp(PointerEventData e)
+    {
+        if (operatorPointer != e.pointerId || e.button != PointerEventData.InputButton.Left) return;
+        operatorPointer = null;
+        if (!IsPointInsidePanel(e.position)) return;
+        Vector2 span = Vector2.Max(maxPoint, e.position) - Vector2.Min(minPoint, e.position);
+        if (span.x >= strokeThreshold || span.y >= strokeThreshold) return;
+        Debug.Log("오퍼레이터클릭", this);
+        TouchOperator?.Invoke(false);
+    }
+
     /// <summary>Child feed images forward their click because they own CCTV drag input.</summary>
     public void HandlePointerClick(PointerEventData eventData)
     {
-        if (eventData == null || eventData.button != PointerEventData.InputButton.Left) return;
+        if (eventType == EventType.OpenOperator || eventData == null ||
+            eventData.button != PointerEventData.InputButton.Left) return;
         if (!IsPointInsidePanel(eventData.position))
         {
             lastClickTime = -1f;

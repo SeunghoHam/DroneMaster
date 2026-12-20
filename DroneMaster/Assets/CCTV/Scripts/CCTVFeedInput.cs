@@ -16,6 +16,9 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
     [SerializeField] private TextMeshProUGUI link, clock, angles, zoom, warning;
     [SerializeField] private RectTransform marker;
     [SerializeField] private Image[] corners = new Image[8];
+    [SerializeField] private Image[] frameEdges;
+    private CCTVRangeInMap coverage;
+    private int cameraIndex = -1;
     private float nextRefresh;
     private long displayedSecond = -1;
     private string displayedStatus;
@@ -32,6 +35,17 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
         if (monitor != owner || targetCamera != camera) nextRefresh = 0;
         monitor = owner;
         targetCamera = camera;
+        coverage = GetComponentInParent<CCTVRangeInMap>(true);
+        cameraIndex = owner && camera ? System.Array.IndexOf(owner.Cameras, camera) : -1;
+        RefreshFrame();
+    }
+
+    private void RefreshFrame()
+    {
+        if (!coverage || cameraIndex < 0 || frameEdges == null) return;
+        Color tint = coverage.GetCameraColor(cameraIndex);
+        foreach (var edge in frameEdges)
+            if (edge && edge.color != tint) edge.color = tint;
     }
 
     public void OnScroll(PointerEventData eventData)
@@ -44,6 +58,7 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
 
     private void LateUpdate()
     {
+        RefreshFrame();
         if (!link || Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + .1f;
 
@@ -55,7 +70,7 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
             clock.text = now.ToString("HH:mm:ss");
         }
 
-        bool live = targetCamera && targetCamera.isActiveAndEnabled && targetCamera.targetTexture;
+        bool live = monitor && monitor.IsFeedOnline(targetCamera);
         RefreshReadouts(live);
         RefreshThreat(live);
     }

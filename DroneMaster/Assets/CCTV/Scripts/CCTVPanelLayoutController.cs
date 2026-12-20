@@ -179,11 +179,19 @@ public class CCTVPanelLayoutController : MonoBehaviour
         if (zoomPanel) EndZoom();
         if (activePanel && activePanel != panel) activePanel.SetActive(false);
         ResetPreview();
-        SetDashboardPanelsActive(false);
+        SetDashboardPanelsActive(true);
         activePanel = panel;
         ActiveType = type;
         ActiveCameraIndex = cameraIndex;
-        panel.SetActive(true);
+        CCTVPanel source = type == CCTVPanel.PanelType.Map ? canvas.mapPanel :
+            type == CCTVPanel.PanelType.CCTV ? canvas.cctvPanels[cameraIndex] : null;
+        if (source)
+            BeginZoom((RectTransform)panel.transform, (RectTransform)source.transform);
+        else
+        {
+            SetDashboardPanelsActive(false);
+            panel.SetActive(true);
+        }
     }
 
     public void OpenMap(GameObject assignedFullscreenPanel = null)
@@ -220,7 +228,8 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     public void OpenSingle(CCTVPanel.PanelType type, GameObject assignedFullscreenPanel = null)
     {
-        if (type == CCTVPanel.PanelType.Map || type == CCTVPanel.PanelType.CCTV || !canvas) return;
+        if (type == CCTVPanel.PanelType.Map || type == CCTVPanel.PanelType.CCTV ||
+            type == CCTVPanel.PanelType.Operator || !canvas) return;
         var root = assignedFullscreenPanel ? assignedFullscreenPanel : canvas.GetFullscreenPanel(type);
         if (!root) return;
         if (!activePanel && selected >= 0 && instruments[selected].Type == type)
@@ -271,14 +280,20 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     [SerializeField, Min(.01f)] private float zoomDuration = .32f;
     private RectTransform zoomPanel;
+    private RectTransform zoomSource;
+    private Vector3 originalScale;
+    private Vector2 originalPosition;
     [SerializeField] private RectTransform inputShield;
     private Vector2 originalMin, originalMax;
     private float zoomProgress;
     private bool closing;
 
-    private void BeginZoom(RectTransform panel)
+    private void BeginZoom(RectTransform panel, RectTransform source = null)
     {
         zoomPanel = panel;
+        zoomSource = source;
+        originalScale = panel.localScale;
+        originalPosition = panel.anchoredPosition;
         originalMin = panel.offsetMin;
         originalMax = panel.offsetMax;
         zoomProgress = 0;
@@ -292,11 +307,28 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     private void ApplyZoom()
     {
-        // Zoom from the visible portion of the selected instrument's column.
         var parent = (RectTransform)zoomPanel.parent;
+        float t = Mathf.SmoothStep(0, 1, zoomProgress);
+        if (zoomSource)
+        {
+            // Keep the fullscreen map's layout at its final size while the panel animates.
+            Rect from = zoomSource.rect;
+            Vector2 min = parent.InverseTransformPoint(zoomSource.TransformPoint(from.min));
+            Vector2 max = parent.InverseTransformPoint(zoomSource.TransformPoint(from.max));
+            var size = zoomPanel.rect.size;
+            if (size.x <= 0 || size.y <= 0) return;
+            var startScale = new Vector3((max.x - min.x) / size.x, (max.y - min.y) / size.y, originalScale.z);
+            Vector2 pivot = zoomPanel.pivot;
+            Vector2 startPosition = min + Vector2.Scale(max - min, pivot)
+                - parent.rect.min - Vector2.Scale(parent.rect.size,
+                    zoomPanel.anchorMin + Vector2.Scale(zoomPanel.anchorMax - zoomPanel.anchorMin, pivot));
+            zoomPanel.localScale = Vector3.Lerp(startScale, originalScale, t);
+            zoomPanel.anchoredPosition = Vector2.Lerp(startPosition, originalPosition, t);
+            return;
+        }
+        // Sliding instruments start at the visible portion of their column.
         Vector2 low = parent.InverseTransformPoint(previewWindow.TransformPoint(previewWindow.rect.min));
         Vector2 high = parent.InverseTransformPoint(slide.TransformPoint(slide.rect.max));
-        float t = Mathf.SmoothStep(0, 1, zoomProgress);
         zoomPanel.offsetMin = Vector2.Lerp(low - parent.rect.min, originalMin, t);
         zoomPanel.offsetMax = Vector2.Lerp(high - parent.rect.max, originalMax, t);
     }
@@ -305,11 +337,14 @@ public class CCTVPanelLayoutController : MonoBehaviour
     {
         if (!zoomPanel) return;
         zoomPanel.gameObject.SetActive(false);
+        zoomPanel.localScale = originalScale;
         zoomPanel.offsetMin = originalMin;
         zoomPanel.offsetMax = originalMax;
+        zoomSource = null;
         zoomPanel = null;
         activePanel = null;
         ActiveType = null;
+        ActiveCameraIndex = -1;
         inputShield.gameObject.SetActive(false);
     }
 

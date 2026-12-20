@@ -1295,6 +1295,9 @@ MonoBehaviour:
   noHitHeight: 0
   emptyColor: {r: 0.2, g: 0.32, b: 0.45, a: 1}
   sun: {fileID: 410087040}
+  visibilityMonitor: {fileID: 0}
+  visibilityResolution: 512
+  visibilityBias: 0.15
   bakedMap: {fileID: 0}
 --- !u!4 &1766349620
 Transform:

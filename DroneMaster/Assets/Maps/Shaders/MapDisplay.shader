@@ -6,6 +6,9 @@ Shader "Game/MapDisplay"
     {
         [PerRendererData] _MainTex ("Color Map", 2D) = "white" {}
         _HeightTex ("Height Map (meters)", 2D) = "black" {}
+        [HideInInspector] _VisibilityMap ("CCTV Visibility", 2D) = "black" {}
+        [HideInInspector] _CoverageEnabled ("Coverage", Float) = 0
+        [HideInInspector] _UnseenAlpha ("Unseen Alpha", Range(0,1)) = 0.85
         _Color ("Tint", Color) = (1,1,1,1)
         _ClipRect ("UI Clip Rect", Vector) = (-32767, -32767, 32767, 32767)
 
@@ -52,12 +55,15 @@ Shader "Game/MapDisplay"
 
             HLSLPROGRAM
             #pragma vertex vert
+            #pragma target 3.5
             #pragma fragment frag
             #pragma multi_compile_local _ UNITY_UI_CLIP_RECT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
             TEXTURE2D(_MainTex);   SAMPLER(sampler_MainTex);
             TEXTURE2D(_HeightTex); SAMPLER(sampler_HeightTex);
+            TEXTURE2D(_VisibilityMap); SAMPLER(sampler_VisibilityMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _HeightTex_TexelSize;
@@ -68,6 +74,11 @@ Shader "Game/MapDisplay"
                 float _Exaggeration, _ShadeStrength, _HeightTint;
                 float _CastShadowStrength, _CastShadowRange;
                 float _EdgeThreshold, _EdgeStrength, _Desaturate;
+                float _CoverageEnabled, _UnseenAlpha;
+                float4 _CoverageOrigin;
+                float4x4 _CoverageVP[4];
+                float4 _CoverageEyes[4];
+                float4 _CoverageColors[4];
             CBUFFER_END
 
             struct Attributes
@@ -100,6 +111,34 @@ Shader "Game/MapDisplay"
             float H(float2 uv)
             {
                 return SAMPLE_TEXTURE2D_LOD(_HeightTex, sampler_HeightTex, uv, 0).r;
+            }
+
+            float3 ApplyCoverage(float3 terrain, float2 uv, float height)
+            {
+                float2 xz = _CoverageOrigin.xy + uv * _MapSizeMeters;
+                float4 world = float4(xz.x, height, xz.y, 1);
+                float4 visibility = SAMPLE_TEXTURE2D_LOD(_VisibilityMap, sampler_VisibilityMap, uv, 0);
+                float4 sum = 0;
+                float count = 0;
+                [unroll]
+                for (int c = 0; c < 4; c++)
+                {
+                    float4 eye = _CoverageEyes[c];
+                    float3 delta = world.xyz - eye.xyz;
+                    if (eye.w <= 0 || visibility[c] < 0.5 || dot(delta, delta) > eye.w) continue;
+                    float4 p = mul(_CoverageVP[c], world);
+                    if (p.w <= 0 || any(abs(p.xyz) > p.w)) continue;
+                    sum += _CoverageColors[c];
+                    count += 1;
+                }
+                if (count == 0) return terrain * (1 - saturate(_UnseenAlpha));
+
+                // Average Inspector RGB and opacity once, independent of camera order.
+                float4 tint = sum / count;
+                #ifndef UNITY_COLORSPACE_GAMMA
+                    tint.rgb = SRGBToLinear(tint.rgb);
+                #endif
+                return lerp(terrain, tint.rgb, saturate(tint.a));
             }
 
             half4 frag(Varyings i) : SV_Target
@@ -153,6 +192,7 @@ Shader "Game/MapDisplay"
                 float edge = max(abs(hR - hL), abs(hU - hD));
                 float outline = smoothstep(_EdgeThreshold, _EdgeThreshold * 2.0, edge);
                 col = lerp(col, col * 0.35, outline * _EdgeStrength);
+                if (_CoverageEnabled > 0.5) col = ApplyCoverage(col, uv, hC);
 
                 // - 지도 주변의 구간을 사라지기하기? 확인 필요
                 half alpha = i.color.a;
