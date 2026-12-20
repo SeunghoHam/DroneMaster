@@ -314,6 +314,13 @@ namespace DroneMaster.Station
             RebuildGrid();
         }
 
+        // Slots follow the sorted favorites, independent of the current page and hover preview.
+        internal DroneStationSource FavoriteAt(int slot)
+        {
+            if (feeds.Refresh()) RefreshRoster();
+            return slot >= 1 && slot <= favorites.Count ? favorites[slot - 1].Source : null;
+        }
+
         internal void SelectDrone(int number)
         {
             Entry entry = feeds.Find(number);
