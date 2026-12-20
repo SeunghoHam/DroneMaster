@@ -22,6 +22,10 @@ public class MapView : MonoBehaviour, IDragHandler
     [SerializeField] MapInfo mapInfo; // Fallback for standalone views in scenes without a MapBaker.
     [SerializeField] UnityEngine.UI.RawImage mapImage;   // Content 오브젝트의 RawImage
     [SerializeField] RectTransform viewport;             // 비워 두면 이 오브젝트 자신
+    [SerializeField] bool fitBelowHeader;
+    [SerializeField, Range(0f, 0.45f), Tooltip("원본 지도 한 변에서 각 끝의 빈 여백이 차지하는 비율")]
+    float mapBorderFraction;
+    [SerializeField] MapInk ink;
     [Header("Zoom Limits")]
     [SerializeField, Min(0.01f), Tooltip("최소 배율. 1은 지도 전체가 들어오는 기본 크기입니다.")]
     float minZoom = 1f;
@@ -172,8 +176,9 @@ public class MapView : MonoBehaviour, IDragHandler
 
     void Update()
     {
-        // Poll the Input System directly so wheel zoom does not depend on Scroll EventSystem routing.
         if (content == null || viewport == null) return;
+        if (fitBelowHeader && FitViewport()) ResizeContent();
+        if (ink && ink.Drawing) return;
         if (zoomCenter)
         {
             if (zoom < minZoom || zoom > maxZoom) ApplyZoom();
@@ -206,8 +211,26 @@ public class MapView : MonoBehaviour, IDragHandler
     {
         if (content == null || viewport == null) return;
         Canvas.ForceUpdateCanvases();
+        if (fitBelowHeader) FitViewport();
+        ResizeContent();
+    }
+
+    bool FitViewport()
+    {
+        Rect body = ((RectTransform)viewport.parent).rect;
+        float side = Mathf.Clamp(Mathf.Min(body.height, body.width - viewport.anchoredPosition.x), 0f, 1044f);
+        Vector2 size = Vector2.one * side;
+        if (viewport.sizeDelta == size) return false;
+        viewport.sizeDelta = size;
+        return true;
+    }
+
+    void ResizeContent()
+    {
         float mapDimension = Mathf.Min(viewport.rect.width, viewport.rect.height);
-        content.sizeDelta = Vector2.one * Mathf.Min(MapContentDimension, mapDimension);
+        // Keep full texture coordinates for markers and ink, fitting only the terrain.
+        float side = Mathf.Min(MapContentDimension, mapDimension);
+        content.sizeDelta = Vector2.one * (side / (1f - 2f * mapBorderFraction));
         RefreshMarkerPositions();
         ApplyZoom();
     }
@@ -347,8 +370,16 @@ public class MapView : MonoBehaviour, IDragHandler
 
     public void OnDrag(PointerEventData e)
     {
-        if (zoomCenter || !interactionEnabled || content == null) return;
-        content.anchoredPosition += e.delta / (rootCanvas ? rootCanvas.scaleFactor : 1f);
+        if (ink && e.button != PointerEventData.InputButton.Right) return;
+        if (zoomCenter || !interactionEnabled || !content || !viewport) return;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                viewport, e.position, e.pressEventCamera, out var current) ||
+            !viewport.rect.Contains(current) ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                viewport, e.position - e.delta, e.pressEventCamera, out var previous) ||
+            !viewport.rect.Contains(previous)) return;
+
+        content.anchoredPosition += current - previous;
         ClampPan();
     }
 
@@ -402,9 +433,9 @@ public class MapView : MonoBehaviour, IDragHandler
 
     void ClampPan()
     {
-        // 지도가 패널 밖으로 완전히 벗어나지 않게 제한
+        Vector2 terrainSize = content.rect.size * (1f - 2f * mapBorderFraction);
         Vector2 maxOffset = Vector2.Max(
-            content.rect.size * 0.5f * zoom - viewport.rect.size * 0.5f, Vector2.zero);
+            (terrainSize * zoom - viewport.rect.size) * 0.5f, Vector2.zero);
         Vector2 p = content.anchoredPosition;
         content.anchoredPosition = new Vector2(
             Mathf.Clamp(p.x, -maxOffset.x, maxOffset.x),

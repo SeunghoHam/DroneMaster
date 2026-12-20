@@ -76,6 +76,7 @@ Shader "Game/MapDisplay"
                 float _EdgeThreshold, _EdgeStrength, _Desaturate;
                 float _CoverageEnabled, _UnseenAlpha;
                 float4 _CoverageOrigin;
+                float4 _CoverageBoundsXZ;
                 float4x4 _CoverageVP[4];
                 float4 _CoverageEyes[4];
                 float4 _CoverageColors[4];
@@ -116,6 +117,9 @@ Shader "Game/MapDisplay"
             float3 ApplyCoverage(float3 terrain, float2 uv, float height)
             {
                 float2 xz = _CoverageOrigin.xy + uv * _MapSizeMeters;
+                // Keep the baked map's padding free of both coverage tint and blackout.
+                if (any(xz < _CoverageBoundsXZ.xy) || any(xz > _CoverageBoundsXZ.zw))
+                    return terrain;
                 float4 world = float4(xz.x, height, xz.y, 1);
                 float4 visibility = SAMPLE_TEXTURE2D_LOD(_VisibilityMap, sampler_VisibilityMap, uv, 0);
                 float4 sum = 0;

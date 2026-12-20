@@ -19,6 +19,7 @@ public class CCTVRangeInMap : MonoBehaviour
     private float unseenAlpha = .85f;
 
     private CCTVMonitor monitor;
+    private Terrain mapTerrain;
     private readonly Matrix4x4[] projections = new Matrix4x4[4];
     private readonly Vector4[] origins = new Vector4[4];
     private readonly Vector4[] colors = new Vector4[4];
@@ -32,6 +33,14 @@ public class CCTVRangeInMap : MonoBehaviour
         cameras = sourceCameras;
         mapViews = sourceMaps;
         monitor = owner;
+        mapTerrain = null;
+        var scene = owner ? owner.gameObject.scene : gameObject.scene;
+        foreach (var terrain in Terrain.activeTerrains)
+        {
+            if (terrain.gameObject.scene != scene || !terrain.terrainData) continue;
+            mapTerrain = terrain;
+            break;
+        }
     }
 
     public void Initialize(Camera[] sourceCameras) =>
@@ -47,10 +56,23 @@ public class CCTVRangeInMap : MonoBehaviour
     private void LateUpdate()
     {
         if (mapViews == null || cameras == null) return;
+        bool hasTerrain = mapTerrain && mapTerrain.isActiveAndEnabled && mapTerrain.terrainData;
+        Vector4 bounds = default;
+        if (hasTerrain)
+        {
+            Vector3 origin = mapTerrain.GetPosition();
+            Vector3 end = origin + mapTerrain.terrainData.size;
+            bounds = new Vector4(origin.x, origin.z, end.x, end.z);
+        }
         foreach (var map in mapViews)
         {
             if (!map || !map.isActiveAndEnabled || !map.DisplayMaterial || !map.Info) continue;
             var material = map.DisplayMaterial;
+            if (!hasTerrain)
+            {
+                material.SetFloat("_CoverageEnabled", 0);
+                continue;
+            }
             var info = map.Info;
             if (!info.visibilityMap || info.visibilityOrigins == null || info.visibilityOrigins.Length == 0)
             {
@@ -80,6 +102,7 @@ public class CCTVRangeInMap : MonoBehaviour
             }
 
             material.SetTexture("_VisibilityMap", info.visibilityMap);
+            material.SetVector("_CoverageBoundsXZ", bounds);
             material.SetVector("_CoverageOrigin", new Vector4(info.originXZ.x, info.originXZ.y, 0, 0));
             material.SetMatrixArray("_CoverageVP", projections);
             material.SetVectorArray("_CoverageEyes", origins);
