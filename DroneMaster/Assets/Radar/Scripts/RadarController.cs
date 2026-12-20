@@ -12,6 +12,14 @@ namespace WarSim.Radar
     {
         [Header("월드 ↔ 화면 매핑")]
         private UIManager uiManager;
+        RadarNetwork network;
+        RadarEchoLayer echoes;
+        [SerializeField, Tooltip("비워두면 UIManager의 Radar Origin 사용")] Transform observerOverride;
+        public Transform Observer
+        {
+            get => observerOverride ? observerOverride : uiManager ? uiManager.RadarOrigin : null;
+            set => observerOverride = value;
+        }
         [SerializeField] RectTransform plotArea;           // 점들이 놓이는 영역 (중심 앵커, 크기 = 레이더 지름)
         [SerializeField] RadarSweep sweep;
         [SerializeField] RadarBlip blipPrefab;
@@ -34,13 +42,15 @@ namespace WarSim.Radar
         readonly Dictionary<RadarTrackable, RadarBlip> blips = new Dictionary<RadarTrackable, RadarBlip>();
         readonly List<RadarTrackable> stale = new List<RadarTrackable>();
 
-        public float DisplayRangeMeters { get => displayRangeMeters; internal set => displayRangeMeters = Mathf.Max(1f, value); }
+        public float DisplayRangeMeters { get => network ? network.DisplayRange(Observer) : displayRangeMeters; internal set => displayRangeMeters = Mathf.Max(1f, value); }
         public float JammingDb { get => jammingDb; set => jammingDb = Mathf.Clamp(value, 0f, 40f); }
         public float RangeScale => Mathf.Pow(10f, -jammingDb / 40f);
 
         private void OnEnable()
         {
             uiManager = GetComponentInParent<UIManager>();
+            network = GetComponentInParent<RadarNetwork>();
+            echoes = plotArea ? plotArea.GetComponent<RadarEchoLayer>() : null;
         }
 
         public void Initialize(RectTransform area, RadarSweep radarSweep, RadarBlip blipTemplate,
@@ -82,9 +92,16 @@ namespace WarSim.Radar
         public int? CountTargetsInRange()
         {
             if (!uiManager) uiManager = GetComponentInParent<UIManager>(true);
-            Transform origin = uiManager ? uiManager.RadarOrigin : null;
+            if (!network) network = GetComponentInParent<RadarNetwork>(true);
+            if (!echoes && plotArea) echoes = plotArea.GetComponent<RadarEchoLayer>();
+            Transform origin = Observer;
             if (!origin) return null;
             int count = 0;
+            if (network && echoes)
+            {
+                var sensor = RadarNetwork.SensorFor(origin);
+                return sensor ? sensor.Contacts.Count : 0;
+            }
             Vector3 center = origin.position;
             foreach (var target in RadarTrackable.All)
             {
@@ -99,10 +116,18 @@ namespace WarSim.Radar
         private bool InRange(float distance, RadarTrackable target) =>
             distance <= displayRangeMeters && distance <= DetectionRange(target.crossSection);
 
-        void Update()
+        void LateUpdate()
         {
+            if (network && echoes) jammingDb = network.JammingDb;
             UpdateNoise();
-            Transform origin = uiManager != null ? uiManager.RadarOrigin : null;
+            Transform origin = Observer;
+            if (network && echoes && sweep)
+            {
+                var sensor = RadarNetwork.SensorFor(origin);
+                sweep.SetAngle((sensor ? sensor.Angle : 0) + northOffsetDeg);
+                echoes.Display(sensor, plotRadiusNormalized, northOffsetDeg);
+                return;
+            }
             if (!origin || !plotArea || !sweep || !blipPrefab) return;
 
             float plotRadiusPx = plotArea.rect.width * 0.5f * plotRadiusNormalized;

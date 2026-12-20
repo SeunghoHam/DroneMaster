@@ -20,6 +20,8 @@ namespace WarSim.Radar
         public void SetJamming(float decibels)
         {
             jammingDb = Mathf.Clamp(decibels, 0f, 40f);
+            var network = GetComponentInParent<RadarNetwork>(true);
+            if (network) network.JammingDb = jammingDb;
             if (Controller != null) Controller.JammingDb = jammingDb;
         }
 
@@ -42,7 +44,7 @@ namespace WarSim.Radar
                     sweep.SecondsPerRevolution = secondsPerRevolution;
             }
 
-            SetJamming(jammingDb);
+            if (Controller) Controller.JammingDb = jammingDb;
             FitToView();
         }
 

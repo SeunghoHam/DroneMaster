@@ -25,12 +25,14 @@ namespace WarSim.Radar
             SecondsPerRevolution = revolutionSeconds;
         }
 
-        void Update()
+        public void SetAngle(float angle)
         {
             PrevAngleDeg = AngleDeg;
-            AngleDeg = Mathf.Repeat(AngleDeg + 360f / secondsPerRevolution * Time.deltaTime, 360f);
+            AngleDeg = Mathf.Repeat(angle, 360f);
             if (sweepImage) sweepImage.localEulerAngles = new Vector3(0f, 0f, -AngleDeg); // UI의 +Z 회전은 반시계라서 부호 반전
         }
+
+        void Update() => SetAngle(AngleDeg + 360f / secondsPerRevolution * Time.deltaTime);
 
         /// <summary>이번 프레임에 스윕선이 bearingDeg 방향을 지나갔는지 (360°→0° 경계 포함).</summary>
         public bool Crossed(float bearingDeg)

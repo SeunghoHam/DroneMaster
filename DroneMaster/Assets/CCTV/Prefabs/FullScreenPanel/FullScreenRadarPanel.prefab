@@ -279,6 +279,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6452391031683281807}
+  - component: {fileID: 887766551}
+  - component: {fileID: 887766552}
   m_Layer: 0
   m_Name: Blips
   m_TagString: Untagged
@@ -286,6 +288,29 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!222 &887766551
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1205391141356829456}
+  m_CullTransparentMesh: 1
+--- !u!114 &887766552
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1205391141356829456}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a47ed36c30a0402ba2d06d6883fd3c3d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::WarSim.Radar.RadarEchoLayer
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_Maskable: 1
 --- !u!224 &6452391031683281807
 RectTransform:
   m_ObjectHideFlags: 0
