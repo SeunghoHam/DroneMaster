@@ -1,0 +1,6 @@
+{
+    "name": "DroneHQ.Runtime",
+    "rootNamespace": "DroneHQ",
+    "references": [],
+    "autoReferenced": true
+}

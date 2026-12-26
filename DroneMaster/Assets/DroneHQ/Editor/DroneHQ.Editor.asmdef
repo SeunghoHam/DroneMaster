@@ -1,0 +1,7 @@
+{
+    "name": "DroneHQ.Editor",
+    "rootNamespace": "DroneHQ.Editor",
+    "references": ["DroneHQ.Runtime"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
