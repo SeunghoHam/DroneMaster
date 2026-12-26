@@ -45,9 +45,8 @@ namespace DroneMaster.Flight
         private Button back, next;
         private Card hovered;
         private int page;
-        private bool holding, canReturn;
+        private bool canReturn;
         private float nextRosterCheck;
-        private DroneMotor motor;
 
         public bool IsOpen => menu.gameObject.activeSelf;
 
@@ -139,8 +138,8 @@ namespace DroneMaster.Flight
         {
             hint.gameObject.SetActive(false);
             menu.gameObject.SetActive(true);
-            motor = current.GetComponent<DroneMotor>();
-            holding = !motor.IsHoldingPosition;
+            status.color = Mint;
+            status.text = $"DRONE {current.Number:00}    /    PILOTING";
             feeds.Refresh();
             Rebuild(true);
         }
@@ -207,15 +206,9 @@ namespace DroneMaster.Flight
                 if (canReturn != DronePilot.Available(previous)) UpdateHint();
                 if (IsOpen && (refresh || AvailabilityChanged())) Rebuild(false);
             }
-            if (!IsOpen || !motor) return;
+            if (!IsOpen) return;
             float scale = Mathf.Min((menu.rect.width - 32) / rail.rect.width, (menu.rect.height - 118) / 440f);
             rail.localScale = Vector3.one * Mathf.Clamp01(scale);
-            if (holding != motor.IsHoldingPosition)
-            {
-                holding = motor.IsHoldingPosition;
-                status.color = holding ? Mint : Amber;
-                status.text = $"DRONE {current.Number:00}    /    {(holding ? "POSITION HOLD" : "BRAKING")}";
-            }
 
             var events = EventSystem.current;
             GameObject hit = null;

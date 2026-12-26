@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace DroneMaster.Flight
 {
-    /// <summary>Accepts commands from a single pilot. Unattended drones brake and hover.</summary>
+    /// <summary>Accepts commands from a single pilot. Unattended drones hold position once stopped.</summary>
     [DisallowMultipleComponent, RequireComponent(typeof(Rigidbody))]
     public sealed class DroneMotor : MonoBehaviour
     {
@@ -80,8 +80,14 @@ namespace DroneMaster.Flight
 
         public void EndControl()
         {
-            // Opening the picker and then transferring control are one handoff.
             if (IsControlled) SetControl(false);
+        }
+
+        internal void ReleaseForSwitch()
+        {
+            // Preserve the heading and leveling response exactly as when the pilot lets go.
+            SetInput(Vector2.zero, 0f, 0f, false);
+            IsControlled = false;
         }
 
         public void ResetToSpawn()
@@ -123,7 +129,7 @@ namespace DroneMaster.Flight
         {
             float dt = Time.fixedDeltaTime;
             Vector3 velocity = body.linearVelocity;
-            // Let the normal brakes finish before storing the destination. Never recapture
+            // Let coasting or braking finish before storing the destination. Never recapture
             // that destination after an impact, even if the drone stops somewhere else.
             if (!IsControlled && !IsHoldingPosition && velocity.sqrMagnitude < 0.0001f)
             {

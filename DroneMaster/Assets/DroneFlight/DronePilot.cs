@@ -150,7 +150,7 @@ namespace DroneMaster.Flight
             if (!Available(source) || !ui.IsDroneActive) return;
             if (ActiveDrone && current == source)
             {
-                ResumeControl();
+                RestoreFlightCursor();
                 return;
             }
 
@@ -162,7 +162,7 @@ namespace DroneMaster.Flight
                 chase = false;
                 flight.Enable();
             }
-            else if (ActiveDrone) ActiveDrone.EndControl();
+            else if (ActiveDrone) ActiveDrone.ReleaseForSwitch();
 
             // Keep the last two distinct aircraft even when switching via the station.
             if (current != source)
@@ -172,7 +172,10 @@ namespace DroneMaster.Flight
             }
             ActiveDrone = source.GetComponent<DroneMotor>();
             aligningLens = fleet.Contains(source) ? source.Viewpoint : null;
-            ResumeControl();
+            ActiveDrone.BeginControl();
+            // A card click or favorite key can switch aircraft after this frame's Update.
+            ApplyFlightInput(0f);
+            RestoreFlightCursor();
             view.Open(source);
             if (chase) view.TogglePerspective();
             if (station.SelectedNumber != source.Number) station.SelectDrone(source.Number);
@@ -181,10 +184,9 @@ namespace DroneMaster.Flight
                 if (drone) drone.FeedTexture = view.Camera.targetTexture;
         }
 
-        private void ResumeControl()
+        private void RestoreFlightCursor()
         {
             picker.ShowHint(current, previous);
-            ActiveDrone.BeginControl();
             skipMouseDelta = true;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -207,13 +209,11 @@ namespace DroneMaster.Flight
             }
             if (quickSwitch.WasPressedThisFrame() && !picker.IsOpen)
             {
-                ActiveDrone.EndControl();
                 fire.Disable();
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 picker.Open();
             }
-            if (picker.IsOpen) return;
             if (changeView.WasPressedThisFrame())
             {
                 chase = !chase;
@@ -226,8 +226,14 @@ namespace DroneMaster.Flight
                 return;
             }
 
-            float dx = skipMouseDelta ? 0f : look.ReadValue<Vector2>().x;
+            // Only the pointer belongs to the picker. Keyboard flight commands stay live.
+            float dx = picker.IsOpen || skipMouseDelta ? 0f : look.ReadValue<Vector2>().x;
             skipMouseDelta = false;
+            ApplyFlightInput(dx);
+        }
+
+        private void ApplyFlightInput(float dx)
+        {
             ActiveDrone.SetInput(move.ReadValue<Vector2>(), vertical.ReadValue<float>(), dx, brake.IsPressed());
         }
 
@@ -276,7 +282,7 @@ namespace DroneMaster.Flight
                 return;
             }
             // Let the UI process a click released on the same frame as Alt before cancelling.
-            if (picker.IsOpen && !quickSwitch.IsPressed()) ResumeControl();
+            if (picker.IsOpen && !quickSwitch.IsPressed()) RestoreFlightCursor();
             // Some station views look almost straight down. Level the gimbal, not the airframe.
             if (aligningLens)
             {
