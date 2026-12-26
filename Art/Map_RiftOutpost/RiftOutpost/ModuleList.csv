@@ -1,0 +1,41 @@
+﻿Module,이름,Category,Triangles,Unity Vertices,Instances,Collider,Materials,Path
+Outpost,전초기지동,Expedition,4620,9086,1,MeshCollider,Compound,Meshes/Expedition/Outpost.fbx
+LandingPad,이착륙장,Expedition,2708,5404,2,BoxCollider,Compound,Meshes/Expedition/LandingPad.fbx
+Platform,기지데크,Expedition,5612,11136,1,BoxCollider,Compound,Meshes/Expedition/Platform.fbx
+GuardRail,안전난간,Expedition,280,552,18,BoxCollider,Compound,Meshes/Expedition/GuardRail.fbx
+RadarDish,접시안테나,Expedition,1756,3561,1,MeshCollider,Compound,Meshes/Expedition/RadarDish.fbx
+OutpostTower,감시탑,Expedition,1612,3440,4,MeshCollider,Compound,Meshes/Expedition/OutpostTower.fbx
+Refinery,정유시설,Industry,5281,10197,3,MeshCollider,Compound,Meshes/Industry/Refinery.fbx
+RuinLab,폐연구소,Industry,2348,4641,4,MeshCollider,Compound,Meshes/Industry/RuinLab.fbx
+Stack,굴뚝,Industry,1604,3220,2,MeshCollider,Compound,Meshes/Industry/Stack.fbx
+Pipeline,고가배관,Industry,1120,2043,3,MeshCollider,Compound,Meshes/Industry/Pipeline.fbx
+Tank,저장탱크,Industry,1487,2686,6,MeshCollider,Compound,Meshes/Industry/Tank.fbx
+BrokenSpan,교량파손부,Industry,1296,2730,2,MeshCollider,Compound,Meshes/Industry/BrokenSpan.fbx
+RelayMast,중계철탑,Frontier,2496,5903,11,BoxCollider,Compound,Meshes/Frontier/RelayMast.fbx
+EnemyTower,방어탑,Frontier,1844,3539,5,BoxCollider,Compound,Meshes/Frontier/EnemyTower.fbx
+FieldSensor,현장센서,Frontier,960,1907,4,BoxCollider,Compound,Meshes/Frontier/FieldSensor.fbx
+EnemyCamp,적기지,Frontier,1944,3821,2,BoxCollider,Compound,Meshes/Frontier/EnemyCamp.fbx
+Cargo,화물컨테이너,Frontier,1276,2422,4,BoxCollider,Compound,Meshes/Frontier/Cargo.fbx
+Crate,운송상자,Frontier,328,632,3,BoxCollider,Compound,Meshes/Frontier/Crate.fbx
+BlastBarrier,방호벽,Frontier,340,692,8,BoxCollider,Compound,Meshes/Frontier/BlastBarrier.fbx
+RivalDrone,적드론,Fleet,2384,4712,6,BoxCollider (drone),Compound,Meshes/Fleet/RivalDrone.fbx
+OreVein,광맥,Survey,878,2107,8,BoxCollider,DeepRock/Strata/Compound,Meshes/Survey/OreVein.fbx
+CoreSample,광석표본,Survey,730,1614,4,BoxCollider,Compound,Meshes/Survey/CoreSample.fbx
+Wreck,드론잔해,Survey,1192,2705,3,BoxCollider,Compound/DeepRock/Strata,Meshes/Survey/Wreck.fbx
+GasVent,가스분출구,Survey,676,1280,11,BoxCollider,DeepRock/Compound/Strata,Meshes/Survey/GasVent.fbx
+BeaconPost,유도등,Survey,1112,2088,7,BoxCollider,Compound,Meshes/Survey/BeaconPost.fbx
+StoneArch,암석아치,Geology,3490,4122,2,MeshCollider,DeepRock/Strata/Shale/Scree,Meshes/Geology/StoneArch.fbx
+StoneFin,암봉,Geology,840,1026,26,MeshCollider,Strata/DeepRock/Scree/Shale,Meshes/Geology/StoneFin.fbx
+ScoutDrone,정찰드론,Fleet,5460,14520,4,BoxCollider (drone),Compound,Meshes/Fleet/ScoutDrone.fbx
+Basin,분지지형,Geology,43808,43669,1,MeshCollider,Strata/Scree,Meshes/Geology/Basin.fbx
+FarRidge,원경산맥,Geology,8316,7457,1,None,Strata,Meshes/Geology/FarRidge.fbx
+AcidRun,오염수로,Atmosphere,288,574,1,None,Fissure,Meshes/Atmosphere/AcidRun.fbx
+MesaShelf,기지절벽,Geology,4764,14163,4,MeshCollider,Scree/Strata/DeepRock/Shale,Meshes/Geology/MesaShelf.fbx
+MesaCrown,고원절벽,Geology,4940,14691,3,MeshCollider,Scree/Strata/DeepRock/Shale,Meshes/Geology/MesaCrown.fbx
+MesaStep,중단절벽,Geology,5116,15219,4,MeshCollider,Scree/Strata/DeepRock/Shale,Meshes/Geology/MesaStep.fbx
+Spur,바위기둥,Geology,4984,14821,4,MeshCollider,Scree/Strata/DeepRock/Shale,Meshes/Geology/Spur.fbx
+Boulder,암석,Geology,68,204,82,BoxCollider,Strata/Shale/DeepRock,Meshes/Geology/Boulder.fbx
+Talus,자갈군,Geology,1044,3132,45,None,Strata/Shale/DeepRock,Meshes/Geology/Talus.fbx
+CableDrop,교량케이블,Industry,960,2732,1,MeshCollider,Compound,Meshes/Industry/CableDrop.fbx
+SulfurMist,유황연무,Atmosphere,20,40,16,None,Plume,Meshes/Atmosphere/SulfurMist.fbx
+Steam,증기,Atmosphere,20,40,2,None,Vapor,Meshes/Atmosphere/Steam.fbx
