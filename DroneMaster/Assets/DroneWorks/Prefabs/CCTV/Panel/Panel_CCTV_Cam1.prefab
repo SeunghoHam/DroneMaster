@@ -319,7 +319,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CCTVFeedInput
   monitor: {fileID: 0}
   targetCamera: {fileID: 0}
-  dragThreshold: 5
 --- !u!1 &7077910434251269009
 GameObject:
   m_ObjectHideFlags: 0

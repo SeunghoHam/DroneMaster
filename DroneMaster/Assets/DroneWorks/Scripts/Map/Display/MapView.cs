@@ -25,7 +25,6 @@ public class MapView : MonoBehaviour, IDragHandler
     [SerializeField] bool fitBelowHeader;
     [SerializeField, Range(0f, 0.45f), Tooltip("원본 지도 한 변에서 각 끝의 빈 여백이 차지하는 비율")]
     float mapBorderFraction;
-    [SerializeField] MapInk ink;
     [Header("Zoom Limits")]
     [SerializeField, Min(0.01f), Tooltip("최소 배율. 1은 지도 전체가 들어오는 기본 크기입니다.")]
     float minZoom = 1f;
@@ -178,7 +177,6 @@ public class MapView : MonoBehaviour, IDragHandler
     {
         if (content == null || viewport == null) return;
         if (fitBelowHeader && FitViewport()) ResizeContent();
-        if (ink && ink.Drawing) return;
         if (zoomCenter)
         {
             if (zoom < minZoom || zoom > maxZoom) ApplyZoom();
@@ -228,7 +226,7 @@ public class MapView : MonoBehaviour, IDragHandler
     void ResizeContent()
     {
         float mapDimension = Mathf.Min(viewport.rect.width, viewport.rect.height);
-        // Keep full texture coordinates for markers and ink, fitting only the terrain.
+        // Keep full texture coordinates for markers, fitting only the terrain.
         float side = Mathf.Min(MapContentDimension, mapDimension);
         content.sizeDelta = Vector2.one * (side / (1f - 2f * mapBorderFraction));
         RefreshMarkerPositions();
@@ -370,7 +368,6 @@ public class MapView : MonoBehaviour, IDragHandler
 
     public void OnDrag(PointerEventData e)
     {
-        if (ink && e.button != PointerEventData.InputButton.Right) return;
         if (zoomCenter || !interactionEnabled || !content || !viewport) return;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 viewport, e.position, e.pressEventCamera, out var current) ||

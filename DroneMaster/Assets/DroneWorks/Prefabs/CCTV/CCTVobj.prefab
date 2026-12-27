@@ -461,6 +461,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 120d5f899d49fd34fb09205934f937fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TestPlayer
+  uiManager: {fileID: 0}
 --- !u!114 &8913047763421285501
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -480,6 +481,10 @@ MonoBehaviour:
   rotationSensitivity: 0.15
   verticalRotationLimit: 80
   horizontalRotationLimit: 60
+  dashboardFps: 15
+  controlFps: 30
+  fullscreenFps: 60
+  controlHoldSeconds: 0.35
 --- !u!114 &2391736088432211177
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -492,6 +497,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bab51a52f78d72f48afeedf85970f2ca, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DefenceInputHandler
+  m_ToggleCanvasAction:
+    m_Name: Toggle Canvas
+    m_Type: 0
+    m_ExpectedControlType: 
+    m_Id: d93df0c1-25e7-4417-9da6-a0351bf4dd87
+    m_Processors: 
+    m_Interactions: 
+    m_SingletonActionBindings: []
+    m_Flags: 0
+    m_Priority: 0
   m_MapAction:
     m_Name: Map
     m_Type: 0

@@ -18,7 +18,7 @@ public class CCTVRangeInMap : MonoBehaviour
     [SerializeField, Range(0, 1), Tooltip("미감시 영역의 검정색 불투명도. 0은 원래 지도, 1은 완전한 검정입니다.")]
     private float unseenAlpha = .85f;
 
-    private CCTVMonitor monitor;
+    [SerializeField] private CCTVMonitor monitor;
     private Terrain mapTerrain;
     private readonly Matrix4x4[] projections = new Matrix4x4[4];
     private readonly Vector4[] origins = new Vector4[4];
@@ -68,12 +68,13 @@ public class CCTVRangeInMap : MonoBehaviour
         {
             if (!map || !map.isActiveAndEnabled || !map.DisplayMaterial || !map.Info) continue;
             var material = map.DisplayMaterial;
+            var info = map.Info;
+            // Mesh-based scenes use the baked map footprint instead of Terrain bounds.
             if (!hasTerrain)
             {
-                material.SetFloat("_CoverageEnabled", 0);
-                continue;
+                var min = info.originXZ;
+                bounds = new Vector4(min.x, min.y, min.x + info.mapSize, min.y + info.mapSize);
             }
-            var info = map.Info;
             if (!info.visibilityMap || info.visibilityOrigins == null || info.visibilityOrigins.Length == 0)
             {
                 material.SetFloat("_CoverageEnabled", 0);

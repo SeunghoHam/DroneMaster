@@ -2592,7 +2592,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CCTVFeedInput
   monitor: {fileID: 0}
   targetCamera: {fileID: 0}
-  dragThreshold: 5
   link: {fileID: 0}
   clock: {fileID: 0}
   angles: {fileID: 0}

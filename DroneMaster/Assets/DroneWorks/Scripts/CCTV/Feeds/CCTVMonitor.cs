@@ -11,6 +11,12 @@ public class CCTVMonitor : MonoBehaviour
     [SerializeField, Tooltip("게임 시작 시 CCTVobj를 이 Transform의 월드 위치로 이동합니다. 비워 두면 현재 위치를 유지합니다.")]
     private Transform baseCamp;
     [SerializeField] private Camera[] cameras;
+    [Tooltip("CCTV 01–04 순서의 설치 위치와 방향입니다. 비어 있는 항목은 기존 카메라 배치를 유지합니다.")]
+    [SerializeField] private Transform[] spawnPoints;
+    [SerializeField] private DroneHQ.HQDisplay[] screens;
+    private Transform SpawnPoint(int index) =>
+        index < (spawnPoints?.Length ?? 0) ? spawnPoints[index] : null;
+
     [Tooltip("Assign the CCTVMapCanvas instance from the active scene. A prefab-asset reference is detected and replaced with a scene instance at runtime.")]
     [SerializeField] private GameObject mapCanvas;
     [SerializeField, Min(128)] private int renderTextureSize = 512;
@@ -28,6 +34,7 @@ public class CCTVMonitor : MonoBehaviour
     {
         public Camera Camera;
         public RawImage View;
+        public DroneHQ.HQDisplay Screen;
         public RenderTexture Texture;
         public bool OwnsTexture;
         public bool Suspended;
@@ -79,6 +86,7 @@ public class CCTVMonitor : MonoBehaviour
 
     public bool CanOpenMapFullscreenByDoubleClick => panelLayouts && (!panelLayouts.IsFullscreenOpen || panelLayouts.IsShowingMap);
     public bool CanOpenCCTVFullscreenByDoubleClick => !IsMapShowing();
+    internal bool IsControllingCamera => panelLayouts && panelLayouts.isActiveAndEnabled && panelLayouts.ActiveCameraIndex >= 0;
     public Camera[] Cameras => cameras;
     public CCTVMonitorCanvas Canvas => monitorCanvas;
 
@@ -110,9 +118,12 @@ public class CCTVMonitor : MonoBehaviour
 
         cameras = ResolveCameras();
 
-        foreach (Camera camera in cameras)
+        for (int i = 0; i < cameras.Length; i++)
         {
+            Camera camera = cameras[i];
             if (camera == null) continue;
+            var point = SpawnPoint(i);
+            if (point) camera.transform.SetPositionAndRotation(point.position, point.rotation);
             startingRotations[camera] = camera.transform.localRotation;
             baseLens[camera] = LensSize(camera);
             rotationOffsets[camera] = Vector2.zero;
@@ -158,6 +169,12 @@ public class CCTVMonitor : MonoBehaviour
         for (int i = 0; i < origins.Length; i++)
         {
             if (!sources[i]) throw new InvalidOperationException($"CCTV {i + 1} 카메라가 없습니다.");
+            var point = SpawnPoint(i);
+            if (point)
+            {
+                origins[i] = point.position;
+                continue;
+            }
             var pose = sources[i].transform;
             origins[i] = pose.position;
             if (!Application.isPlaying && baseCamp && pose.IsChildOf(transform))
@@ -226,6 +243,7 @@ public class CCTVMonitor : MonoBehaviour
             {
                 Camera = camera,
                 View = view,
+                Screen = i < (screens?.Length ?? 0) ? screens[i] : null,
                 Texture = i < (canvas.cameraFeedTextures?.Length ?? 0) ? canvas.cameraFeedTextures[i] : null
             };
             BindTexture(feed, i);
@@ -259,6 +277,7 @@ public class CCTVMonitor : MonoBehaviour
             Debug.LogError($"Could not create render texture for CCTV camera {index + 1}.", this);
         feed.Camera.targetTexture = feed.Texture;
         feed.View.texture = feed.Texture;
+        if (feed.Screen) feed.Screen.SetFeed(feed.Texture);
     }
 
     private void LateUpdate()
@@ -273,6 +292,7 @@ public class CCTVMonitor : MonoBehaviour
 
             bool priority = i == enlarged || recordingFeeds.Contains(feed.Camera);
             bool needed = priority || feed.View.isActiveAndEnabled
+                          || (feed.Screen && feed.Screen.isActiveAndEnabled)
                           || (showingConsole && panelLayouts.DisplaysOperatorFeed(feed.Texture))
                           || (uiManager && uiManager.UsesDroneFeed(feed.Texture));
             int fps = !needed ? 0 : priority
@@ -409,6 +429,7 @@ public class CCTVMonitor : MonoBehaviour
                 if (feed.Suspended) feed.Camera.enabled = true;
                 if (feed.Camera.targetTexture == feed.Texture) feed.Camera.targetTexture = null;
             }
+            if (feed.Screen) feed.Screen.SetFeed(null);
             if (!feed.OwnsTexture || !feed.Texture) continue;
             feed.Texture.Release();
             Destroy(feed.Texture);

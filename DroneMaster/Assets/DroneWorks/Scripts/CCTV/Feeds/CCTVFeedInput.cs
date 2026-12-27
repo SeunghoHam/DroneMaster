@@ -5,14 +5,10 @@ using TMPro;
 using WarSim.Radar;
 
 /// <summary>Handles input and updates the telemetry overlay for one CCTV feed.</summary>
-public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IPointerClickHandler, IScrollHandler
+public class CCTVFeedInput : MonoBehaviour, IPointerClickHandler, IScrollHandler
 {
     [SerializeField] private CCTVMonitor monitor;
     [SerializeField] private Camera targetCamera;
-    [SerializeField, Min(0f)] private float dragThreshold = 5f;
-
-    private Vector2 pointerDownPosition;
-    private bool dragging;
     [SerializeField] private TextMeshProUGUI link, clock, angles, zoom, warning;
     [SerializeField] private RectTransform marker;
     [SerializeField] private Image[] corners = new Image[8];
@@ -50,7 +46,7 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
 
     public void OnScroll(PointerEventData eventData)
     {
-        if (monitor) monitor.ZoomCamera(targetCamera, eventData.scrollDelta.y);
+        if (monitor && !monitor.IsControllingCamera) monitor.ZoomCamera(targetCamera, eventData.scrollDelta.y);
         nextRefresh = 0;
     }
 
@@ -149,29 +145,6 @@ public class CCTVFeedInput : MonoBehaviour, IPointerDownHandler, IDragHandler, I
             point = view;
         }
         return nearest < float.PositiveInfinity;
-    }
-
-    public void OnPointerDown(PointerEventData eventData)
-    {
-        pointerDownPosition = eventData.position;
-        dragging = false;
-    }
-
-    public void OnDrag(PointerEventData eventData)
-    {
-        if (!dragging && Vector2.Distance(pointerDownPosition, eventData.position) >= dragThreshold)
-        {
-            dragging = true;
-            eventData.eligibleForClick = false;
-        }
-
-        if (dragging && monitor != null)
-            monitor.RotateCamera(targetCamera, eventData.delta);
-    }
-
-    public void OnPointerUp(PointerEventData eventData)
-    {
-        dragging = false;
     }
 
     public void OnPointerClick(PointerEventData eventData)

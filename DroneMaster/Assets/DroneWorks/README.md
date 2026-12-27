@@ -17,7 +17,7 @@
 | --- | --- |
 | 관제 화면 전환 | [TestPlayer](Scripts/Player/ControlRoom/TestPlayer.cs) · [입력 처리](Scripts/Input/Shared/DefenceInputHandler.cs) · [공용 액션](Input/Shared/InputSystem_Actions.inputactions) |
 | CCTV | [영상](Scripts/CCTV/Feeds) · [관제 패널](Scripts/CCTV/Dashboard) · [편집 도구](Scripts/CCTV/Editor) · [프리팹](Prefabs/CCTV) · [렌더 텍스처](../CCTV/RenderTextures) |
-| 지도 | [베이크](Scripts/Map/Baking) · [표시](Scripts/Map/Display) · [그리기](Scripts/Map/Drawing) · [결과 데이터](../Maps/Baked) · [설정 안내](Docs/Map/README.md) |
+| 지도 | [베이크](Scripts/Map/Baking) · [표시](Scripts/Map/Display) · [결과 데이터](../Maps/Baked) · [설정 안내](Docs/Map/README.md) |
 | 레이더 | [탐지](Scripts/Radar/Detection) · [표시](Scripts/Radar/Display) · [이미지](Textures/Radar/Resources) · [설정 안내](Docs/Radar/README.md) |
 | 공용 UI | [UIManager](Scripts/UI/Shared/UIManager.cs) · [캔버스](Prefabs/UI/Shared) · [상단바](Prefabs/UI/StationTopBar) · [아이콘](Textures/UI/StationTopBar) · [폰트](Fonts/Shared/Resources/Font) |
 | 공용 지형과 렌더링 | [지형](Data/Terrain/Shared) · [PC와 모바일 URP](Profiles/Rendering/URP) · [볼륨](Profiles/Rendering/Volumes) |

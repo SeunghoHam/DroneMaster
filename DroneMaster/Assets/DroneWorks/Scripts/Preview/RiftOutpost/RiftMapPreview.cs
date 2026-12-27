@@ -60,8 +60,15 @@ namespace RiftOutpost
             if (!focused && captured) Capture(false);
         }
 
+        [SerializeField] private GameObject fieldConsole;
+
         void Update()
         {
+            if (fieldConsole && fieldConsole.activeInHierarchy)
+            {
+                if (captured) Capture(false);
+                return;
+            }
             var keys = Keyboard.current;
             if (keys != null && keys.f1Key.wasPressedThisFrame) { ShowOverview(); return; }
             if (keys != null && keys.f2Key.wasPressedThisFrame) { WalkOnDeck(); return; }

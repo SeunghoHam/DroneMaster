@@ -6,14 +6,11 @@ public class DefenceInputHandler : MonoBehaviour
     public InputAction m_ToggleCanvasAction;
     public InputAction m_MapAction;
     public InputAction m_CancelAction;
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
+    private InputAction interact;
+    public bool InteractPressed => interact?.WasPressedThisFrame() == true;
 
-    
     void Start()
     {
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-
         var actions = InputSystem.actions;
         if(actions == null)
         {
@@ -24,6 +21,8 @@ public class DefenceInputHandler : MonoBehaviour
         m_ToggleCanvasAction = FindAction(actions, "UI/ToggleCanvas", required: true);
         m_MapAction = FindAction(actions, "UI/Map", required: true);
         m_CancelAction = FindAction(actions, "UI/Cancel");
+        interact = FindAction(actions, "Player/Interact", required: true);
+        EnableAction(interact);
         EnableAction(m_ToggleCanvasAction);
         EnableAction(m_MapAction);
         EnableAction(m_CancelAction);

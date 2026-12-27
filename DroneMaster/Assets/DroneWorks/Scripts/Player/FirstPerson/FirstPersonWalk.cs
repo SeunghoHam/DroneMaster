@@ -29,13 +29,25 @@ namespace DroneMaster.HQWalkthrough
             pitch = Mathf.DeltaAngle(0f, eyes.localEulerAngles.x);
         }
 
-        private void OnEnable() => Capture(Application.isFocused || Application.isBatchMode);
+        private bool ConsoleOpen => fieldConsole && fieldConsole.activeInHierarchy;
+
+        private void Start()
+        {
+            if (!ConsoleOpen) Capture(true);
+        }
+
+        private void OnEnable()
+        {
+            if (!ConsoleOpen) Capture(Application.isFocused || Application.isBatchMode);
+        }
         private void OnDisable() => Capture(false);
 
         private void OnApplicationFocus(bool focused)
         {
             if (!focused && !Application.isBatchMode) Capture(false);
         }
+
+        public void ResumeControl() => Capture(true);
 
         private void Capture(bool active)
         {
@@ -45,8 +57,16 @@ namespace DroneMaster.HQWalkthrough
             Cursor.visible = !active;
         }
 
+        [SerializeField] private GameObject fieldConsole;
+
         private void Update()
         {
+            if (ConsoleOpen)
+            {
+                // The dashboard or active CCTV now owns the cursor.
+                captured = false;
+                return;
+            }
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             if (!captured)
@@ -54,7 +74,7 @@ namespace DroneMaster.HQWalkthrough
                 if (mouse != null && mouse.leftButton.wasPressedThisFrame) Capture(true);
                 return;
             }
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (!skipLook && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 Capture(false);
                 return;
