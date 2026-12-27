@@ -173,13 +173,31 @@ namespace DroneMaster.Flight
             else
             {
                 acceleration = HorizontalAcceleration(horizontal, up, bank, strength, dt);
-                // Neutral lift stops vertical travel on the next step, even during a bank or brake.
-                float targetSpeed = lift * (lift > 0f ? climbSpeed : descentSpeed);
-                acceleration.y = lift == 0f ? -velocity.y / dt :
-                    Mathf.Clamp((targetSpeed - velocity.y) / dt, -verticalAcceleration, verticalAcceleration);
+                acceleration.y = VerticalAcceleration(velocity.y, dt);
             }
             if (body.useGravity) acceleration -= Physics.gravity;
             body.AddForce(acceleration, ForceMode.Acceleration);
+        }
+
+        private float VerticalAcceleration(float speed, float dt)
+        {
+            // Neutral lift still stops vertical travel in one physics step, even while banking.
+            if (lift == 0f) return -speed / dt;
+
+            float target = lift * (lift > 0f ? climbSpeed : descentSpeed);
+            float remaining = target - speed;
+
+            // Brake to zero before building thrust in the opposite direction.
+            if (speed * Mathf.Sign(lift) < -DeadZone)
+                return Mathf.Clamp(-speed / dt, -verticalAcceleration, verticalAcceleration);
+            if (remaining * lift <= 0f || Mathf.Abs(remaining) < .01f)
+                return Mathf.Clamp(remaining / dt, -verticalAcceleration, verticalAcceleration);
+
+            // Use speed instead of a timer so thrust cannot build up against a ceiling.
+            float launch = Mathf.InverseLerp(0f, target * .3f, speed);
+            float thrust = Mathf.SmoothStep(Mathf.Max(initialThrust, .01f), 1f, launch);
+            float limit = verticalAcceleration * Mathf.Abs(lift) * thrust;
+            return Mathf.Clamp(remaining / Mathf.Max(approachTime, dt), -limit, limit);
         }
 
         private Vector3 UpdateBank(float heading, float speed, float strength, float dt)

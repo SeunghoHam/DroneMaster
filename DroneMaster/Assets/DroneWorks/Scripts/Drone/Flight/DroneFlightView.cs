@@ -27,7 +27,7 @@ namespace DroneMaster.Flight
         public Camera Camera { get; }
         public bool HasSource => source && source.isActiveAndEnabled;
 
-        public DroneFlightView(Transform parent)
+        public DroneFlightView(Transform parent, bool fieldTablet)
         {
             var mount = new GameObject("FlightCamera");
             mount.transform.SetParent(parent, false);
@@ -37,7 +37,8 @@ namespace DroneMaster.Flight
             Camera.cullingMask &= ~(1 << 5);
             Camera.allowHDR = false;
             Camera.allowMSAA = false;
-            feed = new RenderTexture(1, 1, 24, RenderTextureFormat.ARGB32) { name = "Drone flight" };
+            var format = DroneStationFeeds.FeedFormat(parent);
+            feed = new RenderTexture(1, 1, 24, format) { name = "Drone flight" };
 
             overlay = new GameObject("FlightOverlay", typeof(RectTransform));
             overlay.SetActive(false);
@@ -51,6 +52,8 @@ namespace DroneMaster.Flight
             scaler.matchWidthOrHeight = .5f;
             overlay.AddComponent<GraphicRaycaster>();
 
+            if (fieldTablet && format == RenderTextureFormat.ARGB32)
+                Bar("Backdrop", Vector2.zero, Vector2.zero, Vector2.zero, Color.black).anchorMax = Vector2.one;
             // This is the only raycast target, covering the station buttons while flying.
             var video = Rect("FlightFeed", Vector2.zero, Vector2.zero, Vector2.zero);
             video.anchorMax = Vector2.one;
@@ -60,7 +63,8 @@ namespace DroneMaster.Flight
             Vector2 topLeft = new(0, 1), topRight = Vector2.one, bottomRight = new(1, 0);
             callsign = Label("Callsign", topLeft, new(24, -24), 270, "");
             Bar("Signal", topLeft, new(24, -24), new(5, 50), mint);
-            Label("Exit", topRight, new(-24, -24), 370, "ESC   STATION      /      TAB   CCTV");
+            Label("Exit", topRight, new(-24, -24), 370,
+                fieldTablet ? "ESC   LIST      /      TAB   CLOSE" : "ESC   STATION      /      TAB   CCTV");
             telemetry = Label("Telemetry", Vector2.zero, new(24, 24), 334, "");
             Label("Controls", bottomRight, new(-24, 24), 610,
                 "WASD   MOVE      Q / E   ALT      SPACE   BRAKE      Y   VIEW");

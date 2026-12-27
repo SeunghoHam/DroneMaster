@@ -39,6 +39,8 @@ namespace DroneMaster.Station
         private UIManager manager;
         private StationTopBar topBar;
         private DroneStationFeeds feeds;
+        private DroneTabletView tablet;
+        private RectTransform deployCard;
         private DroneStationItem hovered;
         private int previewNumber;
         private int displayedFocus = -1;
@@ -63,11 +65,18 @@ namespace DroneMaster.Station
             foreach (GameObject root in scene.GetRootGameObjects())
             {
                 if (!root.TryGetComponent(out UIManager ui)) continue;
-                var prefab = Resources.Load<GameObject>("DroneStationScreen");
-                var instance = Instantiate(prefab, ui.DroneContent, false).GetComponent<DroneStationScreen>();
-                instance.Initialize(ui);
+                Attach(ui);
                 break;
             }
+        }
+
+        internal static DroneStationScreen Attach(UIManager ui, DroneTabletView tablet = null)
+        {
+            var prefab = Resources.Load<GameObject>("DroneStationScreen");
+            var instance = Instantiate(prefab, ui.DroneContent, false).GetComponent<DroneStationScreen>();
+            instance.tablet = tablet;
+            instance.Initialize(ui);
+            return instance;
         }
 
         private void Initialize(UIManager ui)
@@ -88,6 +97,11 @@ namespace DroneMaster.Station
 
             feeds = new DroneStationFeeds(transform);
             cardStep = ((RectTransform)cardTemplate.transform).sizeDelta.x + cardGap;
+            if (tablet != null)
+            {
+                deployCard = tablet.AddStorageCard(roster.content, (RectTransform)cardTemplate.transform, grid);
+                if (feeds.Refresh()) RefreshRoster();
+            }
             previousCards.onClick.AddListener(() => ScrollCards(-1));
             nextCards.onClick.AddListener(() => ScrollCards(1));
             previousFeed.onClick.AddListener(() => Cycle(-1));
@@ -158,14 +172,17 @@ namespace DroneMaster.Station
             if (feeds.Find(SelectedNumber) == null) SelectedNumber = 0;
 
             int count = feeds.Entries.Count;
-            emptyRoster.SetActive(count == 0);
+            emptyRoster.SetActive(!deployCard && count == 0);
             while (cards.Count < count)
                 cards.Add(CreateItem(cardTemplate, roster.content, $"Card{cards.Count + 1:00}"));
 
-            float total = Mathf.Max(0, count * cardStep - cardGap);
+            int slots = count + (deployCard ? 1 : 0);
+            float total = Mathf.Max(0, slots * cardStep - cardGap);
             float viewportWidth = roster.viewport.rect.width;
             float margin = Mathf.Max(0, (viewportWidth - total) * .5f);
             roster.content.sizeDelta = new Vector2(Mathf.Max(viewportWidth, total), 0);
+            if (deployCard)
+                deployCard.anchoredPosition = new Vector2(margin + count * cardStep, 0);
             for (int i = 0; i < cards.Count; i++)
             {
                 cards[i].gameObject.SetActive(i < count);
@@ -208,6 +225,7 @@ namespace DroneMaster.Station
             }
             displayedFocus = -1;
             if (topBar) topBar.SetSelection(favorites.Count, side, side);
+            tablet?.SetRoster(feeds.Entries.Count, favorites.Count, side);
         }
 
         private void UpdateCards(float left, int focus)
@@ -304,7 +322,7 @@ namespace DroneMaster.Station
 
         internal void ToggleFavorite(int number)
         {
-            if (number <= 0) return;
+            if (number <= 0 || manager.TabletModalOpen) return;
             if (!starred.Add(number))
             {
                 starred.Remove(number);
@@ -319,6 +337,16 @@ namespace DroneMaster.Station
         {
             if (feeds.Refresh()) RefreshRoster();
             return slot >= 1 && slot <= favorites.Count ? favorites[slot - 1].Source : null;
+        }
+
+        internal void RegisterDeployment(int number)
+        {
+            // Keep the first few launches visible without replacing the player's existing stars.
+            if (feeds.Entries.Count < initialFavorites) starred.Add(number);
+            if (feeds.Refresh()) RefreshRoster();
+            SelectDrone(number);
+            var entry = feeds.Find(number);
+            if (entry != null) MoveCards(entry.RosterIndex * cardStep);
         }
 
         internal void SelectDrone(int number)

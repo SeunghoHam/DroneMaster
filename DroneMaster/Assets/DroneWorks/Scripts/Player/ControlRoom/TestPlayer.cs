@@ -1,4 +1,5 @@
 using UnityEngine;
+using DroneMaster.Station;
 
 public class TestPlayer : MonoBehaviour
 {
@@ -11,6 +12,7 @@ public class TestPlayer : MonoBehaviour
     private CCTVPanelLayoutController layout;
     private CCTVMonitor cctvMonitor;
     private DefenceInputHandler inputHandler;
+    private DroneFieldTablet tablet;
 
     private void Awake()
     {
@@ -20,6 +22,8 @@ public class TestPlayer : MonoBehaviour
 
         if (fieldConsole) layout = fieldConsole.GetComponent<CCTVPanelLayoutController>();
         inputHandler = GetComponent<DefenceInputHandler>();
+        if (fieldPlayer && DroneFieldTablet.IsTestMap(gameObject.scene))
+            tablet = DroneFieldTablet.Create(fieldPlayer);
     }
 
     private int NearbyCamera()
@@ -49,9 +53,15 @@ public class TestPlayer : MonoBehaviour
         if (inputHandler == null) return;
 
         bool cancelPressed = inputHandler.m_CancelAction?.WasPressedThisFrame() == true;
+        bool toggle = inputHandler.m_ToggleCanvasAction?.WasPressedThisFrame() == true;
+        if (tablet)
+        {
+            if (toggle && fieldConsole && fieldConsole.activeSelf && cctvMonitor) CloseConsole();
+            if (tablet.HandleInput(toggle, cancelPressed, inputHandler.InteractPressed, fieldConsole && fieldConsole.activeSelf))
+                return;
+        }
         if (fieldConsole && cctvMonitor)
         {
-            bool toggle = inputHandler.m_ToggleCanvasAction?.WasPressedThisFrame() == true;
             bool map = inputHandler.m_MapAction?.WasPressedThisFrame() == true;
             if (!fieldConsole.activeSelf)
             {
@@ -74,8 +84,7 @@ public class TestPlayer : MonoBehaviour
         if (uiManager != null)
         {
             bool inDroneSelect = uiManager.IsDroneActive;
-            if (inputHandler.m_ToggleCanvasAction?.WasPressedThisFrame() == true ||
-                (inDroneSelect && cancelPressed))
+            if (toggle || (inDroneSelect && cancelPressed))
             {
                 uiManager.ToggleCanvas();
                 return;

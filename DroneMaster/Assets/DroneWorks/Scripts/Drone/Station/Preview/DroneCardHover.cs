@@ -29,11 +29,16 @@ namespace DroneMaster.Station
             foreach (var root in scene.GetRootGameObjects())
             {
                 if (!root.TryGetComponent(out UIManager ui)) continue;
-                var host = new GameObject("DroneCardHover");
-                SceneManager.MoveGameObjectToScene(host, scene);
-                host.AddComponent<DroneCardHover>().manager = ui;
+                Attach(ui);
                 break;
             }
+        }
+
+        internal static void Attach(UIManager ui)
+        {
+            var host = new GameObject("DroneCardHover");
+            SceneManager.MoveGameObjectToScene(host, ui.gameObject.scene);
+            host.AddComponent<DroneCardHover>().manager = ui;
         }
 
         private void Start()
@@ -65,7 +70,7 @@ namespace DroneMaster.Station
 
         private DroneStationItem HoveredCard(Mouse mouse)
         {
-            if (!station || !station.isActiveAndEnabled || mouse == null || !EventSystem.current ||
+            if (!station || !station.isActiveAndEnabled || manager.TabletModalOpen || mouse == null || !EventSystem.current ||
                 EventSystem.current.currentInputModule is not InputSystemUIInputModule input) return null;
 
             var hit = input.GetLastRaycastResult(mouse.deviceId).gameObject;

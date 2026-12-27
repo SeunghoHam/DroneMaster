@@ -45,6 +45,7 @@ namespace DroneMaster.Station
         }
 
         private readonly Transform parent;
+        private readonly bool allowDemo;
         private readonly List<Entry> entries = new();
         private readonly Dictionary<int, Entry> byNumber = new();
         private readonly HashSet<int> seen = new();
@@ -56,7 +57,17 @@ namespace DroneMaster.Station
         public IReadOnlyList<Entry> Entries => entries;
         public bool IsDemo { get; private set; }
 
-        public DroneStationFeeds(Transform parent) => this.parent = parent;
+        public DroneStationFeeds(Transform parent)
+        {
+            this.parent = parent;
+            allowDemo = !DroneFieldTablet.IsTestMap(parent.gameObject.scene);
+        }
+
+        // Rift's translucent gas also writes alpha. A camera image must not reveal UI behind it.
+        internal static RenderTextureFormat FeedFormat(Transform parent) =>
+            DroneFieldTablet.IsTestMap(parent.gameObject.scene) &&
+            SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
+                ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGB32;
 
         public Entry Find(int number) => byNumber.TryGetValue(number, out var entry) ? entry : null;
 
@@ -67,7 +78,7 @@ namespace DroneMaster.Station
             if (IsDemo && !DroneStationSource.HasRegistered) return false;
             entries.Clear();
             // Once real drones have registered, an empty roster means none are available.
-            IsDemo = !DroneStationSource.HasRegistered;
+            IsDemo = allowDemo && !DroneStationSource.HasRegistered;
             if (IsDemo)
             {
                 AddDemoViews();
@@ -176,7 +187,7 @@ namespace DroneMaster.Station
                 entry = next;
                 if (!texture)
                 {
-                    texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
+                    texture = new RenderTexture(width, height, 24, FeedFormat(camera.transform))
                     {
                         name = camera.name,
                         wrapMode = TextureWrapMode.Clamp

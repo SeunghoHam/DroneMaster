@@ -30,6 +30,7 @@ namespace DroneMaster.Flight
         private InputAction move, vertical, look, brake, changeView, reset, returnToStation;
         private InputAction quickSwitch, previousDrone, fire;
         private bool reopenStation;
+        private int deploymentFrame = -1;
         private bool skipMouseDelta;
         private CursorLockMode savedLock;
         private bool savedCursor;
@@ -49,11 +50,18 @@ namespace DroneMaster.Flight
             foreach (var root in scene.GetRootGameObjects())
             {
                 if (!root.TryGetComponent(out UIManager manager)) continue;
-                var host = new GameObject("DroneFlight");
-                SceneManager.MoveGameObjectToScene(host, scene);
-                host.AddComponent<DronePilot>().ui = manager;
+                Attach(manager);
                 return;
             }
+        }
+
+        internal static DronePilot Attach(UIManager ui)
+        {
+            var host = new GameObject("DroneFlight");
+            SceneManager.MoveGameObjectToScene(host, ui.gameObject.scene);
+            var pilot = host.AddComponent<DronePilot>();
+            pilot.ui = ui;
+            return pilot;
         }
 
         private void Start()
@@ -85,49 +93,76 @@ namespace DroneMaster.Flight
             previousDrone = flight["PreviousDrone"];
             fire = flight["Fire"];
 
-            view = new DroneFlightView(transform);
+            view = new DroneFlightView(transform, ui.IsFieldTablet);
             picker = DroneQuickSwitch.Create(transform, ui, Transfer);
-            CreateFleet();
+            if (!ui.IsFieldTablet) CreateDemoFleet();
             station.DroneSelected += OnSelected;
             ui.DroneModeChanged += OnModeChanged;
         }
 
-        private void CreateFleet()
+        private void CreateDemoFleet()
         {
             // Snapshot the existing demo poses before registering the first real source.
             using var seeds = new DroneStationFeeds(transform);
             seeds.Refresh();
             if (!seeds.IsDemo) return;
 
-            airframe = new DroneAirframe();
             foreach (var seed in seeds.Entries)
             {
                 seed.Aim(view.Camera);
-                var go = new GameObject($"Drone {seed.Number:00}");
-                go.SetActive(false);
-                go.transform.SetParent(transform, false);
                 var heading = Quaternion.Euler(0f, view.Camera.transform.eulerAngles.y, 0f);
-                go.transform.SetPositionAndRotation(seed.Position, heading);
-                go.AddComponent<BoxCollider>().size = new Vector3(1.14f, .38f, 1.6f);
-                go.AddComponent<DroneMotor>();
-                airframe.Attach(go.transform);
-
-                var lens = new GameObject("Viewpoint").transform;
-                lens.SetParent(go.transform, false);
-                lens.localPosition = new Vector3(0f, .02f, .77f);
                 // Preserve the overview of each sector until its first flight.
-                lens.rotation = view.Camera.transform.rotation;
-                var source = go.AddComponent<DroneStationSource>();
-                source.Number = seed.Number;
-                source.Viewpoint = lens;
-                fleet.Add(source);
-                go.SetActive(true);
+                CreateDrone(seed.Number, new Pose(seed.Position, heading), view.Camera.transform.rotation);
             }
+        }
+
+        private DroneStationSource CreateDrone(int number, Pose pose, Quaternion lensRotation)
+        {
+            airframe ??= new DroneAirframe();
+            var go = new GameObject($"Drone {number:00}");
+            go.SetActive(false);
+            go.transform.SetParent(transform, false);
+            go.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            if (ui.IsFieldTablet) go.tag = "Drone";
+            go.AddComponent<BoxCollider>().size = new Vector3(1.14f, .38f, 1.6f);
+            go.AddComponent<DroneMotor>();
+            airframe.Attach(go.transform);
+
+            var lens = new GameObject("Viewpoint").transform;
+            lens.SetParent(go.transform, false);
+            lens.localPosition = new Vector3(0f, .02f, .77f);
+            lens.rotation = lensRotation;
+            var source = go.AddComponent<DroneStationSource>();
+            source.Number = number;
+            source.Viewpoint = lens;
+            fleet.Add(source);
+            go.SetActive(true);
+            return source;
+        }
+
+        internal bool TryDeploy(int number, Pose pose)
+        {
+            if (number < 1 || !isActiveAndEnabled || !ui || !ui.IsFieldTablet || !ui.IsDroneActive ||
+                !station || flight == null || flight.enabled || ActiveDrone) return false;
+            foreach (var entry in DroneStationSource.Active)
+                if (entry && entry.Number == number) return false;
+
+            // The storage button is not a station card. Hand off directly after registration.
+            var source = CreateDrone(number, pose, pose.rotation * FlightPitch);
+            deploymentFrame = Time.frameCount;
+            station.RegisterDeployment(number);
+            Transfer(source);
+            if (ActiveDrone && current == source) return true;
+
+            fleet.Remove(source);
+            source.gameObject.SetActive(false);
+            Destroy(source.gameObject);
+            return false;
         }
 
         private void OnSelected(int number, DroneStationSource source)
         {
-            if (!isActiveAndEnabled || ActiveDrone || !ui.IsDroneActive) return;
+            if (!isActiveAndEnabled || ActiveDrone || !ui.IsDroneActive || ui.TabletModalOpen) return;
             // Browsing with the station arrows raises DroneSelected too. Only the card
             // or video button under the pointer transfers control.
             var events = EventSystem.current;
@@ -248,7 +283,7 @@ namespace DroneMaster.Flight
             if (!flight.enabled) return;
             // TestPlayer closes the station on both Tab and Esc. For Esc only, restore it
             // after that transition has completed, before either canvas renders.
-            reopenStation = returnToStation.WasPressedThisFrame();
+            reopenStation = !ui.IsFieldTablet && returnToStation.WasPressedThisFrame();
             StopFlying();
         }
 
@@ -273,7 +308,8 @@ namespace DroneMaster.Flight
                 return;
             }
             // Run after TestPlayer has resolved Tab/Esc and the station has processed star clicks.
-            if (favoriteMap.enabled && !returnToStation.WasPressedThisFrame() &&
+            if (favoriteMap.enabled && !ui.TabletModalOpen && deploymentFrame != Time.frameCount &&
+                !returnToStation.WasPressedThisFrame() &&
                 !previousDrone.WasPressedThisFrame()) CheckFavoriteKeys();
             if (!ActiveDrone) return;
             if (returnToStation.WasPressedThisFrame())
