@@ -10265,42 +10265,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 96376557647036704, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: m_Texture
-      value: 
-      objectReference: {fileID: 2800000, guid: e5172d249b8a4534f9c73f69c0b4abec, type: 3}
-    - target: {fileID: 1560594672064525337, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: -18
-      objectReference: {fileID: 0}
-    - target: {fileID: 2457270601658776421, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: -18
-      objectReference: {fileID: 0}
-    - target: {fileID: 2491593626570648753, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: -18
-      objectReference: {fileID: 0}
-    - target: {fileID: 3242552312870653896, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: observerOverride
-      value: 
-      objectReference: {fileID: 3505040}
-    - target: {fileID: 3372522826040177904, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: -18
-      objectReference: {fileID: 0}
     - target: {fileID: 3930046974095274406, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: m_Texture
       value: 
       objectReference: {fileID: 2800000, guid: e5172d249b8a4534f9c73f69c0b4abec, type: 3}
-    - target: {fileID: 5112265290765204036, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: m_Texture
-      value: 
-      objectReference: {fileID: 2800000, guid: e5172d249b8a4534f9c73f69c0b4abec, type: 3}
-    - target: {fileID: 8477430384351292273, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
-      propertyPath: observerOverride
-      value: 
-      objectReference: {fileID: 3505040}
     - target: {fileID: 8678480360492836357, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: observerOverride
       value: 
@@ -19695,6 +19663,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 8400000, guid: ed411cc8cfaa5c448bd47ed62b6dafb1, type: 2}
     - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
+      propertyPath: operatorCanvas
+      value: 
+      objectReference: {fileID: 2099091002}
+    - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
       propertyPath: mapCanvas
       value: 
       objectReference: {fileID: 952149071}
@@ -20935,11 +20907,18 @@ MonoBehaviour:
   mapViews:
   - {fileID: 955100517}
   rangeMeters: 1000
-  cameraColors:
+  activeCameraOpacityMultiplier: 1.6
+  otherCameraOpacityMultiplier: 0.25
+  cameraShowColors:
   - {r: 0.16, g: 1, b: 0.55, a: 0.35}
   - {r: 0.16, g: 0.65, b: 1, a: 0.35}
   - {r: 1, g: 0.66, b: 0.12, a: 0.35}
   - {r: 0.85, g: 0.38, b: 1, a: 0.35}
+  cameraNoShowColors:
+  - {r: 0.16, g: 1, b: 0.55, a: 0.10}
+  - {r: 0.16, g: 0.65, b: 1, a: 0.10}
+  - {r: 1, g: 0.66, b: 0.12, a: 0.10}
+  - {r: 0.85, g: 0.38, b: 1, a: 0.10}
   unseenAlpha: 0.85
   monitor: {fileID: 1893782942}
 --- !u!114 &2082587156
@@ -39149,6 +39128,24 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!1001 &2099091001
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 2b395c741cb442cc8fa35e1864de99ae, type: 3}
+--- !u!224 &2099091002 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 4000000001, guid: 2b395c741cb442cc8fa35e1864de99ae, type: 3}
+  m_PrefabInstance: {fileID: 2099091001}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -39161,3 +39158,4 @@ SceneRoots:
   - {fileID: 1401233674}
   - {fileID: 952149070}
   - {fileID: 701726699}
+  - {fileID: 2099091001}

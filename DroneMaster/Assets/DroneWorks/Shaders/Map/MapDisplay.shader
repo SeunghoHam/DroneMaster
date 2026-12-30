@@ -79,7 +79,9 @@ Shader "Game/MapDisplay"
                 float4 _CoverageBoundsXZ;
                 float4x4 _CoverageVP[4];
                 float4 _CoverageEyes[4];
-                float4 _CoverageColors[4];
+                float4 _CoverageDirections[4];
+                float4 _CameraShowColors[4];
+                float4 _CameraNoShowColors[4];
             CBUFFER_END
 
             struct Attributes
@@ -124,20 +126,45 @@ Shader "Game/MapDisplay"
                 float4 visibility = SAMPLE_TEXTURE2D_LOD(_VisibilityMap, sampler_VisibilityMap, uv, 0);
                 float4 sum = 0;
                 float count = 0;
+                float4 hiddenSum = 0;
+                float hiddenCount = 0;
                 [unroll]
                 for (int c = 0; c < 4; c++)
                 {
                     float4 eye = _CoverageEyes[c];
                     float3 delta = world.xyz - eye.xyz;
-                    if (eye.w <= 0 || visibility[c] < 0.5 || dot(delta, delta) > eye.w) continue;
-                    float4 p = mul(_CoverageVP[c], world);
-                    if (p.w <= 0 || any(abs(p.xyz) > p.w)) continue;
-                    sum += _CoverageColors[c];
-                    count += 1;
-                }
-                if (count == 0) return terrain * (1 - saturate(_UnseenAlpha));
+                    float distanceXZ = dot(delta.xz, delta.xz);
+                    if (eye.w <= 0 || distanceXZ > eye.w) continue;
 
-                // Average Inspector RGB and opacity once, independent of camera order.
+                    if (visibility[c] >= .5 && dot(delta, delta) <= eye.w)
+                    {
+                        float4 p = mul(_CoverageVP[c], world);
+                        if (p.w > 0 && all(abs(p.xyz) <= p.w))
+                        {
+                            sum += _CameraShowColors[c];
+                            count += 1;
+                            continue;
+                        }
+                    }
+
+                    // Project heading onto the ground, independent of terrain height and pitch.
+                    float4 dir = _CoverageDirections[c];
+                    float along = dot(delta.xz, dir.xy);
+                    if (along > 0 && along * along >= distanceXZ * dir.z && _CameraNoShowColors[c].a > 0)
+                    {
+                        hiddenSum += _CameraNoShowColors[c];
+                        hiddenCount += 1;
+                    }
+                }
+
+                // Actual coverage always wins over a direction-only sector.
+                if (count == 0)
+                {
+                    terrain *= 1 - saturate(_UnseenAlpha);
+                    if (hiddenCount == 0) return terrain;
+                    sum = hiddenSum;
+                    count = hiddenCount;
+                }
                 float4 tint = sum / count;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     tint.rgb = SRGBToLinear(tint.rgb);

@@ -48,6 +48,7 @@ public class MapView : MonoBehaviour, IDragHandler
     float zoom = 1f;
     bool markersBuilt;
     bool interactionEnabled;
+    bool lockedPan;
     Transform zoomCenter;
     bool started;
 
@@ -91,9 +92,10 @@ public class MapView : MonoBehaviour, IDragHandler
         if (content != null) RefreshMarkers();
     }
 
-    public void BeginInteraction()
+    public void BeginInteraction(bool lockPointer = false)
     {
         // On the first opening, Start will size the map once its content is ready.
+        lockedPan = lockPointer;
         interactionEnabled = true;
         RefreshViewportSize();
     }
@@ -184,6 +186,21 @@ public class MapView : MonoBehaviour, IDragHandler
         }
         else if (!interactionEnabled) return;
         if (Mouse.current == null) return;
+        if (interactionEnabled && lockedPan)
+        {
+            if (Mouse.current.leftButton.isPressed)
+            {
+                content.anchoredPosition += Mouse.current.delta.ReadValue() / (rootCanvas ? rootCanvas.scaleFactor : 1f);
+                ClampPan();
+            }
+            float wheel = Mouse.current.scroll.ReadValue().y;
+            if (Mathf.Abs(wheel) >= .01f)
+            {
+                zoom *= Mathf.Pow(1.15f, Mathf.Sign(wheel));
+                ApplyZoom();
+            }
+            return;
+        }
         float scroll = Mouse.current.scroll.ReadValue().y;
         if (Mathf.Abs(scroll) < 0.01f) return;
 
@@ -368,7 +385,7 @@ public class MapView : MonoBehaviour, IDragHandler
 
     public void OnDrag(PointerEventData e)
     {
-        if (zoomCenter || !interactionEnabled || !content || !viewport) return;
+        if (lockedPan || zoomCenter || !interactionEnabled || !content || !viewport) return;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 viewport, e.position, e.pressEventCamera, out var current) ||
             !viewport.rect.Contains(current) ||

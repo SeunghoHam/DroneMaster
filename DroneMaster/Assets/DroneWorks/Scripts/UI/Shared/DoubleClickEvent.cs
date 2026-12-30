@@ -110,7 +110,7 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler, IPointerDow
     /// <summary>Child feed images forward their click because they own CCTV drag input.</summary>
     public void HandlePointerClick(PointerEventData eventData)
     {
-        if (eventType == EventType.OpenOperator || eventData == null ||
+        if (Cursor.lockState == CursorLockMode.Locked || eventType == EventType.OpenOperator || eventData == null ||
             eventData.button != PointerEventData.InputButton.Left) return;
         if (!IsPointInsidePanel(eventData.position))
         {
@@ -204,10 +204,10 @@ public class DoubleClickEvent : MonoBehaviour, IPointerClickHandler, IPointerDow
         // owned by this CCTVMapCanvas so SetActive changes the visible scene objects.
         mapFullscreenPanel = canvas.fullscreenMapPanel;
         cctvFullscreenPanel = canvas.fullscreenCCTVPanel;
-        operatorFullscreenPanel = canvas.fullscreenOperatorPanel;
-        statusFullscreenPanel = canvas.fullscreenStatusPanel;
-        radarFullscreenPanel = canvas.fullscreenRadarPanel;
-        soundFullscreenPanel = canvas.fullscreenSoundSensePanel;
+        operatorFullscreenPanel = null;
+        statusFullscreenPanel = null;
+        radarFullscreenPanel = null;
+        soundFullscreenPanel = null;
     }
 
     private static EventType EventTypeFor(CCTVPanel.PanelType type)

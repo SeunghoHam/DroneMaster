@@ -47,7 +47,21 @@ namespace DroneMaster.HQWalkthrough
             if (!focused && !Application.isBatchMode) Capture(false);
         }
 
-        public void ResumeControl() => Capture(true);
+        private int resumedFrame = -1;
+
+        public void ResumeControl()
+        {
+            resumedFrame = Time.frameCount;
+            Capture(true);
+        }
+
+        private void LateUpdate()
+        {
+            // Escape can release the Game view pointer after the console has closed.
+            if (!captured || ConsoleOpen || (!Application.isFocused && !Application.isBatchMode)) return;
+            if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
+            if (Cursor.visible) Cursor.visible = false;
+        }
 
         private void Capture(bool active)
         {
@@ -74,7 +88,7 @@ namespace DroneMaster.HQWalkthrough
                 if (mouse != null && mouse.leftButton.wasPressedThisFrame) Capture(true);
                 return;
             }
-            if (!skipLook && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (Time.frameCount != resumedFrame && !skipLook && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 Capture(false);
                 return;

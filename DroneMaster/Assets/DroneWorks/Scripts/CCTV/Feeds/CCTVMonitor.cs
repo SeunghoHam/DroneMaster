@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Connects CCTV feeds to prebuilt dashboard/fullscreen panels and handles mode switching.</summary>
+/// <summary>Connects CCTV feeds to prebuilt console panels and handles mode switching.</summary>
 // After the station selects its textures (-20), before the feed HUD reads camera state.
 [DefaultExecutionOrder(-10)]
 public class CCTVMonitor : MonoBehaviour
@@ -33,7 +33,6 @@ public class CCTVMonitor : MonoBehaviour
     private sealed class Feed
     {
         public Camera Camera;
-        public RawImage View;
         public DroneHQ.HQDisplay Screen;
         public RenderTexture Texture;
         public bool OwnsTexture;
@@ -80,12 +79,14 @@ public class CCTVMonitor : MonoBehaviour
         return false;
     }
 
+    [SerializeField] private RectTransform operatorCanvas;
     private CCTVMonitorCanvas monitorCanvas;
     private MapView fullscreenMapView;
     private CCTVPanelLayoutController panelLayouts;
 
     public bool CanOpenMapFullscreenByDoubleClick => panelLayouts && (!panelLayouts.IsFullscreenOpen || panelLayouts.IsShowingMap);
     public bool CanOpenCCTVFullscreenByDoubleClick => !IsMapShowing();
+    internal int MapCameraIndex => panelLayouts && panelLayouts.isActiveAndEnabled ? panelLayouts.ActiveCameraIndex : -1;
     internal bool IsControllingCamera => panelLayouts && panelLayouts.isActiveAndEnabled && panelLayouts.ActiveCameraIndex >= 0;
     public Camera[] Cameras => cameras;
     public CCTVMonitorCanvas Canvas => monitorCanvas;
@@ -106,15 +107,14 @@ public class CCTVMonitor : MonoBehaviour
         mapCanvas = canvas.gameObject;
         uiManager = canvas.GetComponentInParent<UIManager>(true);
         fullscreenMapView = canvas.FullscreenMapView;
-        if (!canvas.DashboardMapView || !fullscreenMapView)
+        if (!canvas.fullscreenCCTVMainView || !fullscreenMapView)
         {
-            Debug.LogError("Assign MapView components in the dashboard and FullScreenMapPanel prefabs.", canvas);
+            Debug.LogError("Assign the main CCTV output and fullscreen map.", canvas);
             return;
         }
-        var mapViews = canvas.GetAllMapViews();
+        var mapViews = canvas.GetComponentsInChildren<MapView>(true);
         foreach (var mapView in mapViews)
             mapView.SetInteractionEnabled(false);
-        canvas.DashboardMapView.SetZoomCenter(baseCamp ? baseCamp : transform);
 
         cameras = ResolveCameras();
 
@@ -140,7 +140,7 @@ public class CCTVMonitor : MonoBehaviour
             return;
         }
 
-        panelLayouts.Initialize(this, canvas, cameras);
+        panelLayouts.Initialize(this, canvas);
 
         CCTVRangeInMap rangeInMap = canvas.GetComponent<CCTVRangeInMap>();
         if (rangeInMap != null)
@@ -231,27 +231,22 @@ public class CCTVMonitor : MonoBehaviour
 
     private void BindCameraFeeds(CCTVMonitorCanvas canvas)
     {
-        int count = Mathf.Min(cameras.Length, canvas.cctvPanels?.Length ?? 0);
+        int count = cameras.Length;
         feeds = new Feed[count];
         for (int i = 0; i < count; i++)
         {
             var camera = cameras[i];
-            var view = canvas.GetCCTVFeedView(i);
-            if (!camera || !view) continue;
+            if (!camera) continue;
 
             var feed = feeds[i] = new Feed
             {
                 Camera = camera,
-                View = view,
                 Screen = i < (screens?.Length ?? 0) ? screens[i] : null,
                 Texture = i < (canvas.cameraFeedTextures?.Length ?? 0) ? canvas.cameraFeedTextures[i] : null
             };
             BindTexture(feed, i);
-            BindFeedInput(view, camera);
         }
 
-        if (count != 4 || cameras.Length != 4)
-            Debug.LogWarning($"CCTV monitor expects 4 cameras and 4 prebuilt CCTV panels; found {cameras.Length} cameras and {count} assigned panels.", this);
     }
 
     internal void BindFeedInput(RawImage view, Camera camera)
@@ -276,24 +271,23 @@ public class CCTVMonitor : MonoBehaviour
         if (!feed.Texture.IsCreated() && !feed.Texture.Create())
             Debug.LogError($"Could not create render texture for CCTV camera {index + 1}.", this);
         feed.Camera.targetTexture = feed.Texture;
-        feed.View.texture = feed.Texture;
         if (feed.Screen) feed.Screen.SetFeed(feed.Texture);
     }
 
     private void LateUpdate()
     {
+        if (panelLayouts) panelLayouts.UpdateOperator(operatorCanvas);
         double now = Time.unscaledTimeAsDouble;
         bool showingConsole = panelLayouts && panelLayouts.isActiveAndEnabled;
         int enlarged = showingConsole ? panelLayouts.ActiveCameraIndex : -1;
         for (int i = 0; i < feeds.Length; i++)
         {
             var feed = feeds[i];
-            if (feed == null || !feed.Camera || !feed.View) continue;
+            if (feed == null || !feed.Camera) continue;
 
             bool priority = i == enlarged || recordingFeeds.Contains(feed.Camera);
-            bool needed = priority || feed.View.isActiveAndEnabled
+            bool needed = priority
                           || (feed.Screen && feed.Screen.isActiveAndEnabled)
-                          || (showingConsole && panelLayouts.DisplaysOperatorFeed(feed.Texture))
                           || (uiManager && uiManager.UsesDroneFeed(feed.Texture));
             int fps = !needed ? 0 : priority
                 ? fullscreenFps : now < feed.ControlUntil ? controlFps : dashboardFps;
@@ -315,8 +309,7 @@ public class CCTVMonitor : MonoBehaviour
             }
 
             // Render textures can lose their backing store when the display changes.
-            if (!feed.Texture || !feed.Texture.IsCreated() || feed.Camera.targetTexture != feed.Texture ||
-                feed.View.texture != feed.Texture)
+            if (!feed.Texture || !feed.Texture.IsCreated() || feed.Camera.targetTexture != feed.Texture)
                 BindTexture(feed, i);
             if (i == enlarged) panelLayouts.SetFullscreenTexture(feed.Texture);
         }
@@ -334,10 +327,6 @@ public class CCTVMonitor : MonoBehaviour
         else if (IsMapShowing()) return;
         else if (type == CCTVPanel.PanelType.CCTV)
             ToggleFullscreen(camera, assignedFullscreenPanel);
-        else if (panelLayouts.ActiveType == type)
-            ExitFullscreen();
-        else
-            panelLayouts.OpenSingle(type, assignedFullscreenPanel);
     }
 
     public bool IsMapShowing() => panelLayouts && panelLayouts.IsShowingMap;
@@ -349,11 +338,12 @@ public class CCTVMonitor : MonoBehaviour
         if (!panelLayouts || show == IsMapShowing()) return;
         if (!show)
         {
-            ExitFullscreen();
+            fullscreenMapView.SetInteractionEnabled(false);
+            panelLayouts.CloseMap();
             return;
         }
-        panelLayouts.OpenMap(assignedFullscreenPanel);
-        fullscreenMapView.BeginInteraction();
+        panelLayouts.OpenMap();
+        fullscreenMapView.BeginInteraction(lockPointer: true);
     }
 
     public void HandleCancel()
@@ -361,7 +351,7 @@ public class CCTVMonitor : MonoBehaviour
         if (!panelLayouts || !panelLayouts.IsFullscreenOpen) return;
         bool resetMap = IsMapShowing();
         ExitFullscreen();
-        // M preserves the current zoom, while Cancel returns to the initial view.
+        // C preserves the current zoom, while Cancel returns to the initial view.
         if (resetMap) fullscreenMapView.ResetView();
     }
 
@@ -375,7 +365,7 @@ public class CCTVMonitor : MonoBehaviour
         if (panelLayouts.ActiveCameraIndex == index)
             ExitFullscreen();
         else
-            panelLayouts.OpenCCTV(index, assignedFullscreenPanel);
+            panelLayouts.OpenCCTV(index);
     }
 
     public void ExitFullscreen()

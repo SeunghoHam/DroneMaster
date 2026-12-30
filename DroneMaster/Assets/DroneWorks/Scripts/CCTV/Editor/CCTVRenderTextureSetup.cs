@@ -1,7 +1,6 @@
 using System;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.UI;
 
 public static class CCTVRenderTextureSetup
 {
@@ -43,17 +42,6 @@ public static class CCTVRenderTextureSetup
                 throw new InvalidOperationException("CCTVMapCanvas prefab has no CCTVMonitorCanvas component.");
 
             canvas.cameraFeedTextures = textures;
-            for (int i = 0; i < FeedCount; i++)
-            {
-                RawImage view = canvas.GetCCTVFeedView(i);
-                if (view == null)
-                    throw new InvalidOperationException($"CCTV dashboard panel {i + 1} has no RawImage feed view.");
-
-                view.texture = textures[i];
-                PrefabUtility.RecordPrefabInstancePropertyModifications(view);
-                EditorUtility.SetDirty(view);
-            }
-
             EditorUtility.SetDirty(canvas);
             PrefabUtility.SaveAsPrefabAsset(canvasRoot, CanvasPrefabPath);
         }
@@ -64,7 +52,7 @@ public static class CCTVRenderTextureSetup
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("Created four persistent CCTV render textures and assigned them to the CCTVMapCanvas dashboard.");
+        Debug.Log("Created four persistent CCTV render textures and assigned them to the CCTVMapCanvas.");
     }
 
     private static void EnsureTextureFolder()

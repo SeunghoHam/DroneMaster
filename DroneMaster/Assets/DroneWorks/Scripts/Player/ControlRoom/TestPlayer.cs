@@ -20,10 +20,19 @@ public class TestPlayer : MonoBehaviour
         if (cctvMonitor == null)
             cctvMonitor = GetComponentInChildren<CCTVMonitor>(true);
 
-        if (fieldConsole) layout = fieldConsole.GetComponent<CCTVPanelLayoutController>();
+        if (fieldConsole)
+        {
+            layout = fieldConsole.GetComponent<CCTVPanelLayoutController>();
+            layout.StandaloneMapClosed += CloseConsole;
+        }
         inputHandler = GetComponent<DefenceInputHandler>();
         if (fieldPlayer && DroneFieldTablet.IsTestMap(gameObject.scene))
             tablet = DroneFieldTablet.Create(fieldPlayer);
+    }
+
+    private void OnDestroy()
+    {
+        if (layout) layout.StandaloneMapClosed -= CloseConsole;
     }
 
     private int NearbyCamera()
@@ -44,8 +53,10 @@ public class TestPlayer : MonoBehaviour
     {
         openedFromScreen = false;
         cctvMonitor.ExitFullscreen();
+        bool resume = fieldPlayer && fieldPlayer.isActiveAndEnabled;
+        layout.ReturnToPlayer = resume;
         fieldConsole.SetActive(false);
-        if (fieldPlayer && fieldPlayer.isActiveAndEnabled) fieldPlayer.ResumeControl();
+        if (resume) fieldPlayer.ResumeControl();
     }
 
     private void Update()
@@ -68,16 +79,12 @@ public class TestPlayer : MonoBehaviour
                 int index = inputHandler.InteractPressed ? NearbyCamera() : -1;
                 if (!toggle && !map && index < 0) return;
                 fieldConsole.SetActive(true);
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
                 openedFromScreen = index >= 0;
                 if (openedFromScreen) layout.OpenCCTV(index);
                 else if (map) cctvMonitor.ShowMap(true);
             }
-            else if (toggle || (openedFromScreen && (inputHandler.InteractPressed || cancelPressed)) ||
-                     (cancelPressed && !layout.IsFullscreenOpen) || (map && cctvMonitor.IsMapShowing()))
+            else if (toggle || cancelPressed || (openedFromScreen && inputHandler.InteractPressed))
                 CloseConsole();
-            else if (cancelPressed) cctvMonitor.HandleCancel();
             else if (map) cctvMonitor.ToggleMap();
             return;
         }
