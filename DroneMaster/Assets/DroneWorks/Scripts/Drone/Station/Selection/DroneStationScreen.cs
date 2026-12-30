@@ -292,14 +292,14 @@ namespace DroneMaster.Station
         {
             float width = grid.rect.width / side - 8;
             float aspect = width / Mathf.Max(1, grid.rect.height / side - 8);
-            int pixels = Mathf.CeilToInt(width);
+            int pixels = Mathf.CeilToInt(width * (manager.IsFieldTablet ? grid.lossyScale.x : 1f));
             manager.BeginDroneFrame();
             feeds.BeginFrame();
             for (int i = 0; i < side * side; i++)
             {
                 Entry entry = visibleFeeds[i];
                 if (entry == null) continue;
-                var texture = entry.Source ? entry.Source.Texture : null;
+                Texture texture = entry.Source ? entry.Source.Texture : null;
                 if (texture) manager.UseDroneFeed(texture);
                 else texture = feeds.ShowPreview(entry, aspect, pixels, entry.Number == focus);
                 tiles[i].Display(texture, aspect);

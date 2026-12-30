@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: e91c1e7663d55b16be61ba52c5d2cf14
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+  script: {fileID: 11500000, guid: b87249946a4259679840e05ecdc6d5d4, type: 3}
+  detail: 1
+  staticHeadquarters: 1
+  displayDrones: 0
+

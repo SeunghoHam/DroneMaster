@@ -97,7 +97,8 @@ namespace DroneMaster.Station
             Position(pointer);
             shared = entry.Source ? entry.Source.Texture : null;
             feeds.BeginFrame();
-            int pixels = Mathf.Clamp(Mathf.CeilToInt(Width * panel.localScale.x * canvas.scaleFactor), 352, 864);
+            int pixels = Mathf.Clamp(Mathf.CeilToInt(Width * panel.localScale.x * canvas.scaleFactor),
+                manager.IsFieldTablet ? 32 : 352, 864);
             var texture = shared ? shared : feeds.ShowPreview(entry, Aspect, pixels, true);
             feeds.EndFrame();
 

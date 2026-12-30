@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace DroneMaster.Station
@@ -45,7 +46,7 @@ namespace DroneMaster.Station
         }
 
         private readonly Transform parent;
-        private readonly bool allowDemo;
+        private readonly bool field;
         private readonly List<Entry> entries = new();
         private readonly Dictionary<int, Entry> byNumber = new();
         private readonly HashSet<int> seen = new();
@@ -53,6 +54,7 @@ namespace DroneMaster.Station
         private int revision = -1;
         private int used;
         private int frame;
+        private int firstFrames;
 
         public IReadOnlyList<Entry> Entries => entries;
         public bool IsDemo { get; private set; }
@@ -60,7 +62,7 @@ namespace DroneMaster.Station
         public DroneStationFeeds(Transform parent)
         {
             this.parent = parent;
-            allowDemo = !DroneFieldTablet.IsTestMap(parent.gameObject.scene);
+            field = DroneFieldTablet.IsTestMap(parent.gameObject.scene);
         }
 
         // Rift's translucent gas also writes alpha. A camera image must not reveal UI behind it.
@@ -78,7 +80,7 @@ namespace DroneMaster.Station
             if (IsDemo && !DroneStationSource.HasRegistered) return false;
             entries.Clear();
             // Once real drones have registered, an empty roster means none are available.
-            IsDemo = allowDemo && !DroneStationSource.HasRegistered;
+            IsDemo = !field && !DroneStationSource.HasRegistered;
             if (IsDemo)
             {
                 AddDemoViews();
@@ -131,19 +133,31 @@ namespace DroneMaster.Station
             Add(new(50, 99, 43), new(50, 0, 50));
         }
 
-        public void BeginFrame() => used = 0;
+        public void BeginFrame() => used = firstFrames = 0;
 
-        public RenderTexture ShowPreview(Entry entry, float aspect, int width, bool priority)
+        public Texture ShowPreview(Entry entry, float aspect, int width, bool priority)
         {
-            if (used == pool.Count) pool.Add(new Slot(parent, used));
-            return pool[used++].Bind(entry, aspect, width, priority);
+            if (used == pool.Count) pool.Add(new Slot(parent, used, field));
+            var slot = pool[used++];
+            width = Mathf.Clamp(width, 32, 2048);
+            int height = Mathf.Clamp(Mathf.RoundToInt(width / Mathf.Max(aspect, 0.1f)), 32, 2048);
+            // On a page switch, gradually allocate the new views. Never show a previous drone's image.
+            if (field && !slot.Matches(entry, width, height) && firstFrames++ >= 4 && !priority)
+            {
+                slot.Release();
+                return Texture2D.blackTexture;
+            }
+            return slot.Bind(entry, width, height, !field && priority);
         }
 
         public void EndFrame()
         {
-            // Refresh new and focused views immediately. Spread other tiles over up to four frames at 4×4.
+            // Keep the training scene's cadence. Field thumbnails run on staggered wall-clock ticks,
+            // independent of the pilot's full-frame feed and without replaying missed updates.
             int period = Mathf.Max(1, (used + 3) / 4);
-            for (int i = 0; i < used; i++) pool[i].Render(i % period == frame % period);
+            double clock = Time.unscaledTimeAsDouble * (used > 9 ? 10 : used > 4 ? 12 : 15);
+            for (int i = 0; i < used; i++)
+                pool[i].Render(field ? pool[i].Tick(clock + (double)i / used) : i % period == frame % period);
             for (int i = used; i < pool.Count; i++) pool[i].Release();
             frame++;
         }
@@ -166,8 +180,9 @@ namespace DroneMaster.Station
             private RenderTexture texture;
             private Entry entry;
             private bool immediate;
+            private long lastTick;
 
-            public Slot(Transform parent, int index)
+            public Slot(Transform parent, int index, bool field)
             {
                 var go = new GameObject($"Station preview {index + 1}");
                 go.transform.SetParent(parent, false);
@@ -177,12 +192,29 @@ namespace DroneMaster.Station
                 camera.allowMSAA = false;
                 camera.nearClipPlane = 0.1f;
                 camera.cullingMask &= ~(1 << 5); // UI layer
+                if (field)
+                {
+                    var data = camera.GetUniversalAdditionalCameraData();
+                    data.renderShadows = false;
+                    data.renderPostProcessing = false;
+                    data.requiresDepthOption = CameraOverrideOption.Off;
+                    data.requiresColorOption = CameraOverrideOption.Off;
+                }
             }
 
-            public RenderTexture Bind(Entry next, float aspect, int width, bool priority)
+            public bool Matches(Entry next, int width, int height) =>
+                entry == next && texture && texture.IsCreated() && texture.width == width && texture.height == height;
+
+            public bool Tick(double clock)
             {
-                width = Mathf.Clamp(width, 32, 2048);
-                int height = Mathf.Clamp(Mathf.RoundToInt(width / Mathf.Max(aspect, 0.1f)), 32, 2048);
+                long tick = (long)clock;
+                bool due = tick != lastTick;
+                lastTick = tick;
+                return due;
+            }
+
+            public RenderTexture Bind(Entry next, int width, int height, bool priority)
+            {
                 immediate = priority || entry != next;
                 entry = next;
                 if (!texture)
@@ -212,6 +244,7 @@ namespace DroneMaster.Station
 
             public void Render(bool scheduled)
             {
+                if (entry == null) return;
                 camera.enabled = scheduled || immediate;
                 if (camera.enabled) entry.Aim(camera);
             }

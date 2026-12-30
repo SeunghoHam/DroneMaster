@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using DroneMaster.HQWalkthrough;
+using DroneMaster.Station;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -34,6 +36,7 @@ public class CCTVMonitor : MonoBehaviour
     {
         public Camera Camera;
         public DroneHQ.HQDisplay Screen;
+        public MeshRenderer ScreenSurface;
         public RenderTexture Texture;
         public bool OwnsTexture;
         public bool Suspended;
@@ -54,6 +57,8 @@ public class CCTVMonitor : MonoBehaviour
 
     private Feed[] feeds = Array.Empty<Feed>();
     private UIManager uiManager;
+    private Camera roomCamera;
+    private Plane[] roomFrustum;
     private readonly Dictionary<Camera, Quaternion> startingRotations = new Dictionary<Camera, Quaternion>();
     private readonly Dictionary<Camera, Vector2> rotationOffsets = new Dictionary<Camera, Vector2>();
     private readonly Dictionary<Camera, float> baseLens = new Dictionary<Camera, float>();
@@ -145,6 +150,26 @@ public class CCTVMonitor : MonoBehaviour
         CCTVRangeInMap rangeInMap = canvas.GetComponent<CCTVRangeInMap>();
         if (rangeInMap != null)
             rangeInMap.Initialize(cameras, mapViews, this);
+    }
+
+    private void Start()
+    {
+        // The field tablet is created in TestPlayer.Awake, outside the CCTV canvas.
+        if (!DroneFieldTablet.IsTestMap(gameObject.scene)) return;
+        foreach (var tablet in FindObjectsByType<DroneFieldTablet>())
+            if (tablet.gameObject.scene == gameObject.scene)
+            {
+                uiManager = tablet.GetComponent<UIManager>();
+                break;
+            }
+
+        foreach (var walker in FindObjectsByType<FirstPersonWalk>())
+            if (walker.gameObject.scene == gameObject.scene && walker.isActiveAndEnabled && walker.eyes &&
+                walker.eyes.TryGetComponent(out roomCamera))
+            {
+                roomFrustum = new Plane[6];
+                break;
+            }
     }
 
     // A fullscreen map can suspend every video feed without disconnecting the cameras.
@@ -244,6 +269,7 @@ public class CCTVMonitor : MonoBehaviour
                 Screen = i < (screens?.Length ?? 0) ? screens[i] : null,
                 Texture = i < (canvas.cameraFeedTextures?.Length ?? 0) ? canvas.cameraFeedTextures[i] : null
             };
+            if (feed.Screen) feed.ScreenSurface = feed.Screen.GetComponent<MeshRenderer>();
             BindTexture(feed, i);
         }
 
@@ -280,14 +306,23 @@ public class CCTVMonitor : MonoBehaviour
         double now = Time.unscaledTimeAsDouble;
         bool showingConsole = panelLayouts && panelLayouts.isActiveAndEnabled;
         int enlarged = showingConsole ? panelLayouts.ActiveCameraIndex : -1;
+        // A wall monitor can be hidden by a full-screen view, or outside the player's
+        // frustum. Renderer.isVisible also counts Scene View and the CCTV feeds themselves.
+        bool covered = roomCamera && ((uiManager && uiManager.IsDroneActive) || enlarged >= 0 ||
+                                      (showingConsole && panelLayouts.IsShowingMap));
+        bool testFrustum = !covered && roomCamera && roomCamera.isActiveAndEnabled;
+        if (testFrustum) GeometryUtility.CalculateFrustumPlanes(roomCamera, roomFrustum);
         for (int i = 0; i < feeds.Length; i++)
         {
             var feed = feeds[i];
             if (feed == null || !feed.Camera) continue;
 
             bool priority = i == enlarged || recordingFeeds.Contains(feed.Camera);
+            bool onWall = !covered && feed.Screen && feed.Screen.isActiveAndEnabled &&
+                          (!testFrustum || !feed.ScreenSurface ||
+                           GeometryUtility.TestPlanesAABB(roomFrustum, feed.ScreenSurface.bounds));
             bool needed = priority
-                          || (feed.Screen && feed.Screen.isActiveAndEnabled)
+                          || onWall
                           || (uiManager && uiManager.UsesDroneFeed(feed.Texture));
             int fps = !needed ? 0 : priority
                 ? fullscreenFps : now < feed.ControlUntil ? controlFps : dashboardFps;
@@ -299,6 +334,9 @@ public class CCTVMonitor : MonoBehaviour
                     feed.Camera.enabled = false;
                     feed.Suspended = true;
                 }
+                // The project's four shared .renderTexture assets belong to their callers.
+                if (!needed && roomCamera && feed.OwnsTexture && feed.Texture && feed.Texture.IsCreated())
+                    feed.Texture.Release();
                 continue;
             }
 

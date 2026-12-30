@@ -12,15 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a94edb9b4b3634c4ebddf8d1d577d509, type: 3}
   m_Name: MapInfo
   m_EditorClassIdentifier: Assembly-CSharp::MapInfo
-  originXZ: {x: -1039.9523, y: -1039.9935}
-  mapSize: 2079.9866
-  minHeight: -3.2209625
-  maxHeight: 168.75803
+  originXZ: {x: -512, y: -512}
+  mapSize: 1024
+  minHeight: -3.87883
+  maxHeight: 208.91321
   colorMap: {fileID: 2800000, guid: 914c41030adf2804aad60cc8540e188c, type: 3}
   heightMap: {fileID: 2800000, guid: 1fcc8d677d62f584a8ff0f10bbee93fb, type: 2}
   visibilityMap: {fileID: 2800000, guid: 30050b8aecbc63d47accfed804a699d3, type: 2}
   visibilityOrigins:
-  - {x: -109.91, y: 35.859997, z: -2.5700002}
-  - {x: -109.91, y: 35.859997, z: -15.030002}
-  - {x: -93.89, y: 35.859997, z: -2.5700002}
-  - {x: -93.89, y: 35.859997, z: -15.030002}
+  - {x: -43.61, y: 58.36, z: -94.38}
+  - {x: -43.61, y: 58.36, z: -111.62}
+  - {x: -22.39, y: 58.36, z: -94.38}
+  - {x: -22.39, y: 58.36, z: -111.62}
