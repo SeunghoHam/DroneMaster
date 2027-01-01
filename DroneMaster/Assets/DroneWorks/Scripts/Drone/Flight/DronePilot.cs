@@ -10,7 +10,7 @@ namespace DroneMaster.Flight
 {
     // Resolve the flight view before the station assigns its preview slots in LateUpdate.
     [DefaultExecutionOrder(-30)]
-    public sealed class DronePilot : MonoBehaviour
+    public sealed partial class DronePilot : MonoBehaviour
     {
         private UIManager ui;
         private DroneStationScreen station;
@@ -30,7 +30,7 @@ namespace DroneMaster.Flight
         private InputAction move, vertical, look, brake, changeView, reset, returnToStation;
         private InputAction quickSwitch, previousDrone, fire;
         private bool reopenStation;
-        private int deploymentFrame = -1;
+        private int transitionFrame = -1;
         private bool skipMouseDelta;
         private CursorLockMode savedLock;
         private bool savedCursor;
@@ -61,6 +61,7 @@ namespace DroneMaster.Flight
             SceneManager.MoveGameObjectToScene(host, ui.gameObject.scene);
             var pilot = host.AddComponent<DronePilot>();
             pilot.ui = ui;
+            if (ui.IsFieldTablet) pilot.CreateLocalSession();
             return pilot;
         }
 
@@ -93,10 +94,19 @@ namespace DroneMaster.Flight
             previousDrone = flight["PreviousDrone"];
             fire = flight["Fire"];
 
-            view = new DroneFlightView(transform, ui.IsFieldTablet);
+            view = new DroneFlightView(transform, ui.IsFieldTablet, TabletFont);
             picker = DroneQuickSwitch.Create(transform, ui, Transfer);
-            if (!ui.IsFieldTablet) CreateDemoFleet();
-            station.DroneSelected += OnSelected;
+            if (ui.IsFieldTablet)
+            {
+                view.BindFieldActions(RequestVacantDrone, ConfirmWatch, CancelWatch);
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += PublishCamera;
+                InputSystem.onDeviceChange += OnDeviceChange;
+            }
+            else
+            {
+                CreateDemoFleet();
+                station.DroneSelected += OnSelected;
+            }
             ui.DroneModeChanged += OnModeChanged;
         }
 
@@ -143,16 +153,19 @@ namespace DroneMaster.Flight
         internal bool TryDeploy(int number, Pose pose)
         {
             if (number < 1 || !isActiveAndEnabled || !ui || !ui.IsFieldTablet || !ui.IsDroneActive ||
-                !station || flight == null || flight.enabled || ActiveDrone) return false;
+                !station || flight == null || InFlight || Session.PendingId != 0 || !Session.Connected ||
+                Authority.IsRegistered(number) || transitionFrame == Time.frameCount) return false;
             foreach (var entry in DroneStationSource.Active)
-                if (entry && entry.Number == number) return false;
+                if (entry && entry.Number == number && entry.gameObject.scene == gameObject.scene) return false;
 
             // The storage button is not a station card. Hand off directly after registration.
             var source = CreateDrone(number, pose, pose.rotation * FlightPitch);
-            deploymentFrame = Time.frameCount;
-            station.RegisterDeployment(number);
-            Transfer(source);
-            if (ActiveDrone && current == source) return true;
+            if (Available(source) && Session.RegisterAndAcquireNew(number))
+            {
+                TrackSource(source);
+                Activate(source);
+                return true;
+            }
 
             fleet.Remove(source);
             source.gameObject.SetActive(false);
@@ -183,22 +196,42 @@ namespace DroneMaster.Flight
         private void Transfer(DroneStationSource source)
         {
             if (!Available(source) || !ui.IsDroneActive) return;
+            if (Session != null)
+            {
+                RequestFlight(source.Number);
+                return;
+            }
             if (ActiveDrone && current == source)
             {
                 RestoreFlightCursor();
                 return;
             }
 
+            Activate(source);
+        }
+
+        private void SaveCursor()
+        {
+            savedLock = Cursor.lockState;
+            savedCursor = Cursor.visible;
+        }
+
+        private void Activate(DroneStationSource source)
+        {
             bool enteringFlight = !flight.enabled;
+            if (!InFlight) SaveCursor();
             if (enteringFlight)
             {
-                savedLock = Cursor.lockState;
-                savedCursor = Cursor.visible;
                 chase = false;
                 flight.Enable();
             }
-            else if (ActiveDrone) ActiveDrone.ReleaseForSwitch();
+            else if (Session == null && ActiveDrone) ActiveDrone.ReleaseForSwitch();
 
+            CurrentId = source.Number;
+            IsSpectating = false;
+            lease = Session?.Lease ?? 0;
+            confirmTarget = 0;
+            confirmOwner = null;
             // Keep the last two distinct aircraft even when switching via the station.
             if (current != source)
             {
@@ -209,10 +242,15 @@ namespace DroneMaster.Flight
             aligningLens = fleet.Contains(source) ? source.Viewpoint : null;
             ActiveDrone.BeginControl();
             // A card click or favorite key can switch aircraft after this frame's Update.
-            ApplyFlightInput(0f);
+            if (!enteringFlight || Session == null) ApplyFlightInput(0f);
             RestoreFlightCursor();
             view.Open(source);
             if (chase) view.TogglePerspective();
+            if (Session != null)
+            {
+                NotifyFlightChange();
+                return;
+            }
             if (station.SelectedNumber != source.Number) station.SelectDrone(source.Number);
             // The hidden station reuses one texture instead of rendering its entire grid.
             foreach (var drone in fleet)
@@ -230,6 +268,13 @@ namespace DroneMaster.Flight
 
         private void Update()
         {
+            if (Session != null)
+            {
+                CheckSources();
+                SyncSession();
+                if (confirmTarget != 0 || transitionFrame == Time.frameCount ||
+                    Keyboard.current?.tabKey.wasPressedThisFrame == true) return;
+            }
             if (flight == null || !flight.enabled) return;
             if (!ActiveDrone || !ActiveDrone.isActiveAndEnabled || !view.HasSource)
             {
@@ -254,7 +299,7 @@ namespace DroneMaster.Flight
                 chase = !chase;
                 view.TogglePerspective();
             }
-            if (reset.WasPressedThisFrame())
+            if (reset.WasPressedThisFrame() && (Session == null || hostsRoom && Authority.PlayerCount == 1))
             {
                 ActiveDrone.ResetToSpawn();
                 skipMouseDelta = true;
@@ -269,6 +314,7 @@ namespace DroneMaster.Flight
 
         private void ApplyFlightInput(float dx)
         {
+            if (Session != null && !Session.CanControl(CurrentId, lease)) return;
             ActiveDrone.SetInput(move.ReadValue<Vector2>(), vertical.ReadValue<float>(), dx, brake.IsPressed());
         }
 
@@ -280,23 +326,24 @@ namespace DroneMaster.Flight
                 return;
             }
             favoriteMap.Disable();
-            if (!flight.enabled) return;
+            if (Session == null && !flight.enabled) return;
             // TestPlayer closes the station on both Tab and Esc. For Esc only, restore it
             // after that transition has completed, before either canvas renders.
             reopenStation = !ui.IsFieldTablet && returnToStation.WasPressedThisFrame();
             StopFlying();
         }
 
-        private void CheckFavoriteKeys()
+        private bool CheckFavoriteKeys()
         {
             for (int i = 0; i < favoriteKeys.Length; i++)
             {
                 if (!favoriteKeys[i].WasPressedThisFrame()) continue;
-                var source = station.FavoriteAt(i + 1);
+                var source = Session == null ? station.FavoriteAt(i + 1) : FavoriteSource?.Invoke(i + 1);
                 if (source && (!ActiveDrone || source != current || picker.IsOpen))
                     Transfer(source);
-                break;
+                return true;
             }
+            return false;
         }
 
         private void LateUpdate()
@@ -308,11 +355,22 @@ namespace DroneMaster.Flight
                 return;
             }
             // Run after TestPlayer has resolved Tab/Esc and the station has processed star clicks.
-            if (favoriteMap.enabled && !ui.TabletModalOpen && deploymentFrame != Time.frameCount &&
+            if (Session != null)
+            {
+                SyncSession();
+                if (!InFlight) return;
+                if (IsSpectating)
+                {
+                    view.FollowSpectator(Session, Authority.Owner(CurrentId));
+                    return;
+                }
+            }
+            if (favoriteMap.enabled && !ui.TabletModalOpen && transitionFrame != Time.frameCount &&
+                confirmTarget == 0 &&
                 !returnToStation.WasPressedThisFrame() &&
                 !previousDrone.WasPressedThisFrame()) CheckFavoriteKeys();
             if (!ActiveDrone) return;
-            if (returnToStation.WasPressedThisFrame())
+            if (Session == null && returnToStation.WasPressedThisFrame())
             {
                 StopFlying();
                 return;
@@ -331,22 +389,38 @@ namespace DroneMaster.Flight
 
         private void StopFlying()
         {
-            if (flight == null || !flight.enabled) return;
+            Session?.Release();
+            if (!InFlight) return;
+            confirmTarget = 0;
+            confirmOwner = null;
             flight.Disable();
             if (picker) picker.Hide();
-            if (ActiveDrone) ActiveDrone.EndControl();
+            if (Session == null && ActiveDrone) ActiveDrone.EndControl();
             ActiveDrone = null;
             aligningLens = null;
-            foreach (var drone in fleet)
-                if (drone) drone.FeedTexture = null;
+            CurrentId = 0;
+            IsSpectating = false;
+            if (Session == null)
+                foreach (var drone in fleet)
+                    if (drone) drone.FeedTexture = null;
             view.Close();
             Cursor.lockState = savedLock;
             Cursor.visible = savedCursor;
+            if (Session != null) NotifyFlightChange();
         }
 
         private void OnApplicationFocus(bool focused)
         {
             if (!focused) StopFlying();
+        }
+
+        private void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (!isActiveAndEnabled || Session == null) return;
+            if (change is not (InputDeviceChange.Removed or InputDeviceChange.Disconnected or InputDeviceChange.Disabled))
+                return;
+            if ((device is Keyboard && (device == Keyboard.current || Keyboard.current == null)) ||
+                (device is Mouse && (device == Mouse.current || Mouse.current == null))) StopFlying();
         }
 
         private void OnEnable()
@@ -363,6 +437,9 @@ namespace DroneMaster.Flight
 
         private void OnDestroy()
         {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= PublishCamera;
+            InputSystem.onDeviceChange -= OnDeviceChange;
+            DetachSession();
             if (station) station.DroneSelected -= OnSelected;
             if (ui) ui.DroneModeChanged -= OnModeChanged;
             if (actions) Destroy(actions);

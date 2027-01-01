@@ -39,8 +39,7 @@ namespace DroneMaster.Station
         private UIManager manager;
         private StationTopBar topBar;
         private DroneStationFeeds feeds;
-        private DroneTabletView tablet;
-        private RectTransform deployCard;
+        internal FieldStation Field { get; set; }
         private DroneStationItem hovered;
         private int previewNumber;
         private int displayedFocus = -1;
@@ -74,12 +73,11 @@ namespace DroneMaster.Station
         {
             var prefab = Resources.Load<GameObject>("DroneStationScreen");
             var instance = Instantiate(prefab, ui.DroneContent, false).GetComponent<DroneStationScreen>();
-            instance.tablet = tablet;
-            instance.Initialize(ui);
+            instance.Initialize(ui, tablet);
             return instance;
         }
 
-        private void Initialize(UIManager ui)
+        private void Initialize(UIManager ui, DroneTabletView tablet)
         {
             manager = ui;
             topBar = ui.GetComponentInChildren<StationTopBar>(true);
@@ -93,15 +91,16 @@ namespace DroneMaster.Station
             var bodyRect = (RectTransform)body.transform;
             bodyRect.offsetMin = bodyRect.offsetMax = Vector2.zero;
             GetComponent<CanvasScaler>().enabled = false;
-            body.SetActive(true); // DroneContent controls visibility for the entire screen.
-
-            feeds = new DroneStationFeeds(transform);
-            cardStep = ((RectTransform)cardTemplate.transform).sizeDelta.x + cardGap;
+            // Keep the prefab's serialized contract. Only the field tablet owns the new view.
+            body.SetActive(tablet == null);
             if (tablet != null)
             {
-                deployCard = tablet.AddStorageCard(roster.content, (RectTransform)cardTemplate.transform, grid);
-                if (feeds.Refresh()) RefreshRoster();
+                var rail = roster.content.GetComponentInParent<ScrollRect>(true).transform.parent;
+                tablet.SetProductionIcon(rail.Find("Drone").GetComponent<Image>().sprite);
+                return;
             }
+            feeds = new DroneStationFeeds(transform);
+            cardStep = ((RectTransform)cardTemplate.transform).sizeDelta.x + cardGap;
             previousCards.onClick.AddListener(() => ScrollCards(-1));
             nextCards.onClick.AddListener(() => ScrollCards(1));
             previousFeed.onClick.AddListener(() => Cycle(-1));
@@ -130,6 +129,7 @@ namespace DroneMaster.Station
 
         private void LateUpdate()
         {
+            if (Field != null) { Field.Draw(); return; }
             if (feeds == null) return;
             if (feeds.Refresh()) RefreshRoster();
             int focus = previewNumber > 0 ? previewNumber : SelectedNumber;
@@ -172,17 +172,15 @@ namespace DroneMaster.Station
             if (feeds.Find(SelectedNumber) == null) SelectedNumber = 0;
 
             int count = feeds.Entries.Count;
-            emptyRoster.SetActive(!deployCard && count == 0);
+            emptyRoster.SetActive(count == 0);
             while (cards.Count < count)
                 cards.Add(CreateItem(cardTemplate, roster.content, $"Card{cards.Count + 1:00}"));
 
-            int slots = count + (deployCard ? 1 : 0);
+            int slots = count;
             float total = Mathf.Max(0, slots * cardStep - cardGap);
             float viewportWidth = roster.viewport.rect.width;
             float margin = Mathf.Max(0, (viewportWidth - total) * .5f);
             roster.content.sizeDelta = new Vector2(Mathf.Max(viewportWidth, total), 0);
-            if (deployCard)
-                deployCard.anchoredPosition = new Vector2(margin + count * cardStep, 0);
             for (int i = 0; i < cards.Count; i++)
             {
                 cards[i].gameObject.SetActive(i < count);
@@ -225,7 +223,6 @@ namespace DroneMaster.Station
             }
             displayedFocus = -1;
             if (topBar) topBar.SetSelection(favorites.Count, side, side);
-            tablet?.SetRoster(feeds.Entries.Count, favorites.Count, side);
         }
 
         private void UpdateCards(float left, int focus)
@@ -322,6 +319,7 @@ namespace DroneMaster.Station
 
         internal void ToggleFavorite(int number)
         {
+            if (Field != null) { Field.Star(number); return; }
             if (number <= 0 || manager.TabletModalOpen) return;
             if (!starred.Add(number))
             {
@@ -335,12 +333,14 @@ namespace DroneMaster.Station
         // Slots follow the sorted favorites, independent of the current page and hover preview.
         internal DroneStationSource FavoriteAt(int slot)
         {
+            if (Field != null) return Field.Favorite(slot);
             if (feeds.Refresh()) RefreshRoster();
             return slot >= 1 && slot <= favorites.Count ? favorites[slot - 1].Source : null;
         }
 
         internal void RegisterDeployment(int number)
         {
+            if (Field != null) return; // Field inventory commits only after control succeeds.
             // Keep the first few launches visible without replacing the player's existing stars.
             if (feeds.Entries.Count < initialFavorites) starred.Add(number);
             if (feeds.Refresh()) RefreshRoster();
@@ -351,12 +351,19 @@ namespace DroneMaster.Station
 
         internal void SelectDrone(int number)
         {
+            if (Field != null) { Field.Select(number); return; }
             Entry entry = feeds.Find(number);
             if (entry == null) return;
             SelectedNumber = number;
             if (starred.Contains(number)) page = favorites.IndexOf(entry) / PageSize;
             displayedFocus = -1;
             DroneSelected?.Invoke(number, entry.Source);
+        }
+
+        internal void PublishFieldSelection(DroneStationSource source)
+        {
+            SelectedNumber = source ? source.Number : 0;
+            DroneSelected?.Invoke(SelectedNumber, source);
         }
 
         private void Cycle(int direction)

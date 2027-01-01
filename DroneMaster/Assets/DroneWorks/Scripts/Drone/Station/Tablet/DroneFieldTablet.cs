@@ -10,7 +10,10 @@ namespace DroneMaster.Station
     // One inventory for this visit to the test map. Stored units have no GameObject or feed.
     internal sealed class DroneFieldTablet : MonoBehaviour
     {
-        private readonly List<int> stored = new();
+        private readonly List<StoredDrone> stored = new();
+        private int nextStockKey;
+        private int deployedFrame = -1;
+        private FieldStation station;
         private int nextNumber = 1;
         private FirstPersonWalk player;
         private Transform workbench;
@@ -19,7 +22,6 @@ namespace DroneMaster.Station
         private HQLaunchSite launchSite;
         private DroneTabletView view;
         private bool fabricating;
-        private bool choosing;
 
         internal static bool IsTestMap(Scene scene) => scene.path == "Assets/Scenes/RiftOutpost_Test.unity";
 
@@ -39,35 +41,34 @@ namespace DroneMaster.Station
             workbench = hq.Find("04   |   Workshop/Fabrication/FabricationTable/Table_Touch");
             launchSite = new HQLaunchSite(hq);
             ui = gameObject.AddComponent<UIManager>();
-            view = new DroneTabletView(GetComponent<Canvas>(), workbench, stored, Fabricate, OpenStorage, Deploy, Back);
+            view = new DroneTabletView(GetComponent<Canvas>(), workbench, Fabricate, Close);
             ui.ConfigureTablet(view.Tablet, hq);
-            DroneStationScreen.Attach(ui, view);
+            var screen = DroneStationScreen.Attach(ui, view);
             pilot = DronePilot.Attach(ui);
-            DroneCardHover.Attach(ui);
+            pilot.TabletFont = view.Font;
+            station = new FieldStation(ui, screen, pilot, view.Font, stored, Deploy, Close);
+            screen.Field = station;
+            pilot.FavoriteSource = station.Favorite;
         }
 
         // TestPlayer remains the sole dispatcher for Tab, Esc and world interactions.
         internal bool HandleInput(bool tab, bool cancel, bool interact, bool consoleOpen)
         {
+            if (ui.IsDroneActive)
+            {
+                station.Input(tab, cancel);
+                return true;
+            }
+            if (fabricating && cancel) { Close(); return true; }
             if (tab)
             {
-                if (ui.IsDroneActive) Close();
-                else
-                {
-                    view.SetPrompt(false);
-                    player.enabled = false;
-                    HideDialog();
-                    ui.SetTabletOpen(true);
-                }
+                view.SetPrompt(false);
+                player.enabled = false;
+                HideDialog();
+                ui.SetTabletOpen(true);
                 return true;
             }
-
-            if (ui.IsDroneActive || fabricating)
-            {
-                // Pilot handles Esc in LateUpdate and leaves the selector open.
-                if (cancel && !pilot.ActiveDrone) Back();
-                return true;
-            }
+            if (fabricating) return true;
 
             bool near = !consoleOpen && player.isActiveAndEnabled && FacingTable();
             view.SetPrompt(near);
@@ -76,7 +77,7 @@ namespace DroneMaster.Station
             player.enabled = false;
             view.SetPrompt(false);
             fabricating = true;
-            view.ShowProduction();
+            view.ShowProduction(stored.Count);
             return true;
         }
 
@@ -92,48 +93,33 @@ namespace DroneMaster.Station
         private void Fabricate()
         {
             if (!fabricating) return;
-            int number = nextNumber++;
-            stored.Add(number);
-            view.UpdateStock();
-            view.ShowCompletion(number);
+            stored.Add(new StoredDrone(++nextStockKey, "Standard Drone"));
+            view.ShowCompletion(stored.Count);
         }
 
-        private void OpenStorage()
+        private string Deploy(StoredDrone unit)
         {
-            if (!ui.IsDroneActive || pilot.ActiveDrone || choosing) return;
-            choosing = ui.TabletModalOpen = true;
-            view.ShowStorage();
-        }
-
-        private void Deploy(int number)
-        {
-            if (!choosing || !stored.Contains(number) || pilot.ActiveDrone) return;
+            if (deployedFrame == Time.frameCount || !ui.IsDroneActive || pilot.InFlight ||
+                !station.InStorage || !stored.Contains(unit)) return null;
+            deployedFrame = Time.frameCount;
             if (!launchSite.TryGetPose(out var pose))
-            {
-                view.ShowError("본부 상공에 빈자리가 없습니다. 다른 드론을 이동한 후 다시 시도하세요.");
-                return;
-            }
-            if (!pilot.TryDeploy(number, pose))
-            {
-                view.ShowError("배치할 수 없습니다. 드론은 저장소에 보관됩니다.");
-                return;
-            }
+                return "본부 상공에 빈자리가 없습니다.";
 
-            // Commit only after the motor has been created and control has transferred.
-            stored.Remove(number);
-            view.UpdateStock();
-            HideDialog();
-        }
+            int candidate = nextNumber;
+            foreach (var live in DroneStationSource.Active)
+                if (live && live.gameObject.scene == gameObject.scene)
+                    candidate = Mathf.Max(candidate, live.Number + 1);
+            if (!pilot.TryDeploy(candidate, pose)) return "배치 실패 · 재고가 유지됩니다.";
 
-        private void Back()
-        {
-            if (choosing) HideDialog();
-            else Close();
+            stored.Remove(unit);
+            nextNumber = candidate + 1;
+            station.Deployed(candidate);
+            return null;
         }
 
         private void HideDialog()
         {
-            fabricating = choosing = ui.TabletModalOpen = false;
+            fabricating = false;
             view.HideDialog();
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
         }
@@ -145,6 +131,10 @@ namespace DroneMaster.Station
             player.enabled = true;
         }
 
-        private void OnDestroy() => view?.Dispose();
+        private void OnDestroy()
+        {
+            station?.Dispose();
+            view?.Dispose();
+        }
     }
 }

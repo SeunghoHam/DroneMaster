@@ -15,7 +15,11 @@ namespace DroneMaster.Flight
         private readonly GameObject overlay;
         private readonly RenderTexture feed;
         private readonly TMP_FontAsset font;
-        private readonly TMP_Text callsign, telemetry;
+        private readonly TMP_Text callsign, telemetry, controls;
+        private TMP_Text watching, question;
+        private GameObject prompt, takeControl;
+        private DroneSession displayedOwner;
+        private DroneMotor watchedMotor;
         private readonly RectTransform horizon;
         private readonly Color32 panel = new(5, 20, 33, 222);
         private readonly Color32 mint = new(75, 255, 181, 255);
@@ -27,7 +31,7 @@ namespace DroneMaster.Flight
         public Camera Camera { get; }
         public bool HasSource => source && source.isActiveAndEnabled;
 
-        public DroneFlightView(Transform parent, bool fieldTablet)
+        public DroneFlightView(Transform parent, bool fieldTablet, TMP_FontAsset tabletFont)
         {
             var mount = new GameObject("FlightCamera");
             mount.transform.SetParent(parent, false);
@@ -54,11 +58,11 @@ namespace DroneMaster.Flight
 
             if (fieldTablet && format == RenderTextureFormat.ARGB32)
                 Bar("Backdrop", Vector2.zero, Vector2.zero, Vector2.zero, Color.black).anchorMax = Vector2.one;
-            // This is the only raycast target, covering the station buttons while flying.
+            // Block clicks from reaching the station beneath the flight surface.
             var video = Rect("FlightFeed", Vector2.zero, Vector2.zero, Vector2.zero);
             video.anchorMax = Vector2.one;
             video.gameObject.AddComponent<RawImage>().texture = feed;
-            font = Resources.Load<TMP_FontAsset>("Font/Paperlogy-7Bold SDF");
+            font = fieldTablet && tabletFont ? tabletFont : Resources.Load<TMP_FontAsset>("Font/Paperlogy-7Bold SDF");
 
             Vector2 topLeft = new(0, 1), topRight = Vector2.one, bottomRight = new(1, 0);
             callsign = Label("Callsign", topLeft, new(24, -24), 270, "");
@@ -66,7 +70,7 @@ namespace DroneMaster.Flight
             Label("Exit", topRight, new(-24, -24), 370,
                 fieldTablet ? "ESC   LIST      /      TAB   CLOSE" : "ESC   STATION      /      TAB   CCTV");
             telemetry = Label("Telemetry", Vector2.zero, new(24, 24), 334, "");
-            Label("Controls", bottomRight, new(-24, 24), 610,
+            controls = Label("Controls", bottomRight, new(-24, 24), 610,
                 "WASD   MOVE      Q / E   ALT      SPACE   BRAKE      Y   VIEW");
             Bar("AimShadow", Vector2.one * .5f, Vector2.zero, new(26, 5), panel);
             Bar("AimShadow", Vector2.one * .5f, Vector2.zero, new(5, 26), panel);
@@ -117,6 +121,12 @@ namespace DroneMaster.Flight
         public void Open(DroneStationSource drone)
         {
             source = drone;
+            watchedMotor = null;
+            displayedOwner = null;
+            controls.transform.parent.gameObject.SetActive(true);
+            if (watching) watching.transform.parent.gameObject.SetActive(false);
+            if (takeControl) takeControl.SetActive(false);
+            DismissConfirmation();
             chase = false;
             nextReading = 0f;
             UpdateLabel();
@@ -177,17 +187,119 @@ namespace DroneMaster.Flight
                 Camera.fieldOfView = 60f + Mathf.SmoothStep(0f, 9f, motor.Speed / 20f);
                 horizon.localRotation = Quaternion.Euler(0, 0, -body.eulerAngles.z);
             }
+            UpdateTelemetry(motor);
+        }
+
+        private void UpdateTelemetry(DroneMotor motor)
+        {
             if (Time.time >= nextReading)
             {
                 nextReading = Time.time + .05f;
                 telemetry.SetText("<color=#4BFFB5>SPD</color>  {0:1} m/s     <color=#4BFFB5>ALT</color>  {1:1} m",
-                    motor.Speed, body.position.y);
+                    motor.Speed, motor.transform.position.y);
             }
+        }
+
+        // Reuse the flight surface, scaler and camera when spectating. No second overlay or feed.
+        public void BindFieldActions(Action acquire, Action confirm, Action cancel)
+        {
+            var bottom = new Vector2(1, 0);
+            watching = Label("Watching", bottom, new(-24, 24), 470, "");
+            watching.color = new Color32(158, 202, 238, 255);
+            watching.richText = false;
+            watching.textWrappingMode = TextWrappingModes.NoWrap;
+            watching.overflowMode = TextOverflowModes.Ellipsis;
+            watching.transform.parent.gameObject.SetActive(false);
+            takeControl = ActionButton("Take control", bottom, new(-24, 90), "조종 시작", acquire);
+            takeControl.SetActive(false);
+
+            var center = Vector2.one * .5f;
+            var card = Bar("Confirm watch", center, Vector2.zero, new Vector2(600, 188), panel);
+            prompt = card.gameObject;
+            question = Label("Confirm message", center, new(0, 38), 566, "");
+            question.transform.parent.SetParent(card, false);
+            ActionButton("Cancel watch", center, new(-120, -40), "취소", cancel).transform.SetParent(card, false);
+            ActionButton("Confirm spectator", center, new(120, -40), "관전", confirm).transform.SetParent(card, false);
+            prompt.SetActive(false);
+        }
+
+        private GameObject ActionButton(string name, Vector2 anchor, Vector2 offset, string caption, Action action)
+        {
+            var text = Label(name, anchor, offset, 212, caption);
+            text.color = panel;
+            var rect = text.transform.parent;
+            var surface = rect.GetComponent<Image>();
+            surface.raycastTarget = true;
+            surface.color = mint;
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = surface;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => action());
+            return rect.gameObject;
+        }
+
+        public void ConfirmWatch(int from, int to)
+        {
+            question.text = $"{from:00}호 조종을 끝내고 {to:00}호를 관전할까요?";
+            prompt.SetActive(true);
+        }
+
+        public void DismissConfirmation()
+        {
+            if (prompt) prompt.SetActive(false);
+        }
+
+        public void Watch(DroneStationSource drone)
+        {
+            Open(drone);
+            controls.transform.parent.gameObject.SetActive(false);
+            watching.transform.parent.gameObject.SetActive(true);
+            watchedMotor = source.GetComponent<DroneMotor>();
+            watching.text = "조종 가능";
+            ShowSpectatorLens(false);
+        }
+
+        private void ShowSpectatorLens(bool thirdPerson)
+        {
+            chase = thirdPerson;
+            horizon.gameObject.SetActive(!chase);
+            callsign.text = $"DRONE {source.Number:00}   <color=#9ECAEE>관전   {(chase ? "CHASE" : "FPV")}</color>";
+        }
+
+        public void FollowSpectator(DroneSession session, DroneSession owner)
+        {
+            ResizeFeed();
+            bool received = session.TryGetView(out var pose);
+            if (chase != (received && pose.Chase)) ShowSpectatorLens(received && pose.Chase);
+            if (received)
+            {
+                Camera.transform.SetPositionAndRotation(new Vector3(pose.X, pose.Y, pose.Z),
+                    new Quaternion(pose.Qx, pose.Qy, pose.Qz, pose.Qw));
+                Camera.fieldOfView = pose.Fov;
+            }
+            else
+            {
+                // A real onboard view remains available until the pilot sends their first sample.
+                var lens = source.View;
+                Camera.transform.SetPositionAndRotation(lens.position, lens.rotation);
+                Camera.fieldOfView = source.FeedCamera ? source.FeedCamera.fieldOfView : 60f;
+            }
+            if (!chase) horizon.localRotation = Quaternion.Euler(0, 0, -watchedMotor.transform.eulerAngles.z);
+            if (displayedOwner != owner)
+            {
+                displayedOwner = owner;
+                watching.text = owner == null ? "조종 가능" : "조종 중   /   " + owner.Nickname;
+            }
+            takeControl.SetActive(owner == null && session.PendingId == 0);
+            UpdateTelemetry(watchedMotor);
         }
 
         public void Close()
         {
             source = null;
+            watchedMotor = null;
+            displayedOwner = null;
+            DismissConfirmation();
             if (overlay) overlay.SetActive(false);
             if (Camera)
             {
