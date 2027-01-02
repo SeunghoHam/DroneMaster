@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace DroneMaster.Station
 {
-    // All geometry, grade variants and the inspection camera live in WorkshopDrone.prefab.
+    // The workshop shares the same geometry between plan and production views.
     public sealed class WorkshopModel : MonoBehaviour
     {
         [Serializable]
@@ -44,13 +44,14 @@ namespace DroneMaster.Station
         internal void Set(int part, int grade)
         {
             var group = part switch { 0 => frame, 1 => engine, 2 => battery, 3 => cameraModule, _ => payload };
-            var next = group.Grade(grade);
-            if (next == active[part] && next.root.activeSelf) return;
+            var next = group.Grade(Mathf.Max(0,grade));
+            if (next == active[part] && next.root.activeSelf == (grade >= 0)) return;
             for (int i=0; i<4; i++)
                 group.Grade(i).root.SetActive(i == grade);
             active[part] = next;
             var renderers = visible[part] ??= new List<Renderer>();
-            next.root.GetComponentsInChildren(false, renderers);
+            renderers.Clear();
+            if (grade >= 0) next.root.GetComponentsInChildren(false, renderers);
             highlight = -2;
         }
 
@@ -64,8 +65,8 @@ namespace DroneMaster.Station
         {
             blueprint = plan;
             focus = index;
-            yaw = plan ? 0 : index switch { 1 => 25, 2 => -32, 3 => -12, 4 => -38, _ => -27 };
-            pitch = plan ? 90 : index switch { 2 => 51, 3 => 4, 4 => -22, _ => 24 };
+            yaw = plan ? 0 : index switch { 1 => 155, 2 => 138, 3 => 164, 4 => 142, _ => 153 };
+            pitch = plan ? 90 : index switch { 2 => 31, 3 => 4, 4 => -22, _ => 24 };
             zoom = 1;
             transition = snap ? 1 : 0;
             highlight = -2;
@@ -85,10 +86,15 @@ namespace DroneMaster.Station
             transition = Mathf.Min(1,transition+Time.unscaledDeltaTime/.48f);
             float t = transition >= 1 ? 1 : 1-Mathf.Exp(-12*Time.unscaledDeltaTime);
             float goal = focus < 0 ? (blueprint ? 1.88f : 1.96f)
-                : focus switch { 0 => 1.24f, 1 => .86f, 2 => .73f, _ => .62f };
+                : focus switch { 0 => 1.24f, 1 => .86f, 2 => .58f, _ => .62f };
             size = Mathf.Lerp(size,goal*zoom,t);
             rotation = Quaternion.Slerp(rotation, Quaternion.Euler(pitch,yaw,0),t);
-            var aim = focus < 0 ? Vector3.zero : transform.InverseTransformPoint(Anchor(focus)) + rotation * new Vector3(.41f,-.16f,0)*size;
+            var aim = Vector3.zero;
+            if (focus >= 0)
+            {
+                var target = focus == 2 && visible[2].Count > 0 ? visible[2][0].bounds.center : Anchor(focus);
+                aim = transform.InverseTransformPoint(target) + rotation * new Vector3(.41f,-.16f,0)*size;
+            }
             center = Vector3.Lerp(center,aim,t);
             // Screen-space canvas scaling affects world transforms but not camera clip distances.
             float scale = Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
@@ -111,6 +117,7 @@ namespace DroneMaster.Station
             int hit = -1;
             for (int i=0;i<5;i++)
             {
+                if (visible[i].Count == 0) continue;
                 if (Vector2.Distance(uv,Pin(i)) < .025f) return i;
                 foreach (var r in visible[i])
                     if (r.bounds.IntersectRay(ray,out float d) && d < best)
@@ -129,11 +136,17 @@ namespace DroneMaster.Station
             block ??= new MaterialPropertyBlock();
             for (int i=0;i<5;i++)
             {
-                block.SetFloat("_Focus",i == index ? 1 : focus >= 0 ? -1 : 0);
+                block.SetFloat("_Focus",i == index ? (focus >= 0 ? 0 : 1) : focus >= 0 ? -1 : 0);
                 block.SetFloat("_Plan",blueprint ? 1 : 0);
-                foreach (var r in visible[i]) r.SetPropertyBlock(block);
+                foreach (var r in visible[i])
+                {
+                    // The battery sits inside the shell. Expose it for inspection only.
+                    r.forceRenderingOff = focus == 2 && i != 2;
+                    r.SetPropertyBlock(block);
+                }
             }
         }
 
     }
 }
+

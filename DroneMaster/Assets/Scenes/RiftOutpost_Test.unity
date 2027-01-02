@@ -10249,7 +10249,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000000001, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: shotLayers.m_Bits

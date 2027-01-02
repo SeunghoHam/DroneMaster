@@ -24,7 +24,7 @@ namespace DroneMaster.Station
             cameraModule = new(), payload = new();
 
         private static readonly string[] Parts = { "기체", "엔진", "배터리", "카메라", "부착물" };
-        private const string Grades = "CBAS";
+        private const int StepCount = 4;
         private static readonly string[] Titles = {
             "기본 경량 뼈대", "강화 합금 하우징", "카본 에어로 바디", "스텔스 나노 티타늄 복합 장갑",
             "기본 모터 · 2엽 프로펠러", "고토크 모터 · 3엽 강화 로터", "하이브리드 카본 로터 · 방열 핀", "덕티드 팬 · 플라즈마 터보 추진체",
@@ -53,6 +53,7 @@ namespace DroneMaster.Station
             public Button button = null;
             public TMP_Text caption = null;
             public Image stem = null, leader = null, pin = null;
+            public Image equippedOutline = null, symbol = null;
             public Image[] steps = null;
         }
 
@@ -74,17 +75,25 @@ namespace DroneMaster.Station
         [Header("Research")]
         [SerializeField] private PartTag[] researchTags;
         [SerializeField] private Button unlock;
+        [SerializeField] private Image nextArt, researchIcon, productionIcon;
         [SerializeField] private TMP_Text nextName, effect;
         [Header("Production")]
         [SerializeField] private RectTransform overview, focusPanel;
         [SerializeField] private PartTag[] productionTags;
         [SerializeField] private GradeCard[] cards;
         [SerializeField] private Button assemble, backButton;
-        [SerializeField] private TMP_Text summary, detail, status;
+        [SerializeField] private TMP_Text detail, status;
+        [Header("Production · Part colors")]
+        [SerializeField] private Color emptyBackground = Slate;
+        [SerializeField] private Color emptyText = Ice;
+        [SerializeField] private Color equippedBackground = new Color32(15, 66, 60, 255);
+        [SerializeField] private Color equippedText = Mint;
+        [SerializeField] private Color equippedBorder = Mint;
+        [SerializeField] private Color hoverBackground = new Color32(22, 78, 73, 255);
 
         private RectTransform[] sections;
-        private readonly int[] unlocked = { -1,-1,-1,-1,-1 };
-        private readonly int[] equipped = { -1,-1,-1,-1,-1 };
+        private readonly int[] unlocked = new int[Parts.Length];
+        private readonly int[] equipped = new int[Parts.Length]; // Start with the five basic parts.
         private int part;
         private bool researching, focused;
 
@@ -97,7 +106,6 @@ namespace DroneMaster.Station
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             Fit();
-            model.Show(true);
             Switch(researchFirst);
         }
 
@@ -127,6 +135,7 @@ namespace DroneMaster.Station
             focused = false;
             research.gameObject.SetActive(plan);
             production.gameObject.SetActive(!plan);
+            model.Show(true);
             model.View(-1,plan,true);
             Refresh();
         }
@@ -153,34 +162,26 @@ namespace DroneMaster.Station
         {
             if (unlocked[part] == 3) return;
             unlocked[part]++;
-            Refresh($"{Parts[part]} {Grades[unlocked[part]]}등급 연구 완료");
+            Refresh($"{Parts[part]} {Titles[part*4+unlocked[part]]} 연구 완료");
         }
 
         private void ApplyPart(int grade)
         {
             if (!focused || grade > unlocked[part]) return;
             equipped[part] = grade;
-            Refresh($"{Parts[part]} {Grades[grade]}등급 적용 완료");
-        }
-
-        private int Ready()
-        {
-            int n = 0;
-            for (int i=0;i<5;i++)
-                if (equipped[i]>=0 && equipped[i]<=unlocked[i]) n++;
-            return n;
+            Refresh($"{Parts[part]} {Titles[part*4+grade]} 적용 완료");
         }
 
         private void Assemble()
         {
-            if (Ready()!=5) return;
-            var parts = new string[5];
+            var parts = new System.Collections.Generic.List<string>(Parts.Length);
             for (int i=0;i<5;i++)
             {
+                if (equipped[i]<0 || equipped[i]>unlocked[i]) continue;
                 int id = i*4+equipped[i];
-                parts[i] = $"{Parts[i]} {Grades[equipped[i]]} · {Titles[id]}";
+                parts.Add($"{Parts[i]} · {Titles[id]}");
             }
-            tablet.Store(parts);
+            tablet.Store(parts.ToArray());
             Refresh("조립 완료 · 드론 1대를 저장고에 보관했습니다.");
         }
 
@@ -205,7 +206,7 @@ namespace DroneMaster.Station
                 BindTag(researchTags[i],index);
                 BindTag(productionTags[i],index);
             }
-            for (int g=0;g<Grades.Length;g++)
+            for (int g=0;g<StepCount;g++)
             {
                 int grade = g;
                 cards[g].button.onClick.AddListener(() => ApplyPart(grade));
@@ -219,10 +220,10 @@ namespace DroneMaster.Station
             }
             Listen(EventTriggerType.Drag, e => {
                 e.eligibleForClick = false;
-                if (e.button == PointerEventData.InputButton.Left)
+                if (!researching && e.button == PointerEventData.InputButton.Left)
                     model.Orbit(e.delta/Mathf.Max(.1f,header.lossyScale.x),0);
             });
-            Listen(EventTriggerType.Scroll, e => model.Orbit(Vector2.zero,Mathf.Sign(e.scrollDelta.y)));
+            Listen(EventTriggerType.Scroll, e => { if (!researching) model.Orbit(Vector2.zero,Mathf.Sign(e.scrollDelta.y)); });
             Listen(EventTriggerType.PointerClick, e => {
                 if (focused || e.button != PointerEventData.InputButton.Left) return;
                 int hit = Hit(e.position);
@@ -247,29 +248,33 @@ namespace DroneMaster.Station
                 "드래그  회전      /      휠  확대 · 축소      /      부위 또는 라벨 클릭  부품 선택";
             Style(researchTab,researching);
             Style(productionTab,!researching);
+            researchIcon.color = researching ? Ink : Ice;
+            productionIcon.color = researching ? Ice : Ink;
+            message.rectTransform.anchoredPosition = researching ? new Vector2(474,-947) : new Vector2(1010,-972);
+            hint.rectTransform.anchoredPosition = researching ? new Vector2(474,-996) : new Vector2(1010,-1012);
+            message.rectTransform.sizeDelta = hint.rectTransform.sizeDelta = new Vector2(researching ? 720 : 1260,40);
+            viewport.rectTransform.anchoredPosition = researching ? new Vector2(1012,-444) : new Vector2(1012,-508);
             overview.gameObject.SetActive(!focused);
             focusPanel.gameObject.SetActive(focused);
             for (int i=0;i<Parts.Length;i++)
             {
-                int level = Mathf.Max(0,researching ? unlocked[i] : equipped[i]);
-                model.Set(i,level);
-                researchTags[i].caption.text = Parts[i]+"    "+(unlocked[i]<0 ? "미연구" : Grades[unlocked[i]]+"등급");
-                productionTags[i].caption.text = Parts[i]+"    "+(equipped[i]<0 ? "미장착" : Grades[equipped[i]]+"등급");
-                for(int g=0;g<4;g++) researchTags[i].steps[g].color = unlocked[i]>=g ? Mint : Dim;
+                model.Set(i, researching ? unlocked[i] : equipped[i]);
+                researchTags[i].caption.text = Parts[i];
+                productionTags[i].caption.text = Parts[i]+(equipped[i]<0 ? "    미장착" : "    장착 중");
+                for(int g=0;g<StepCount;g++) researchTags[i].steps[g].color = unlocked[i]>=g ? Mint : Line;
             }
             if (researching)
             {
                 int next = unlocked[part]+1;
                 int id = part*4+Mathf.Min(3,next);
-                string grade = next==0 ? "C" : next==4 ? "S" : Grades[next-1]+" → "+Grades[next];
-                nextName.text = $"{Parts[part]}    {grade}     /     {Titles[id]}";
-                effect.text = next==4 ? "모든 등급의 연구를 완료했습니다." : Effects[id];
+                nextArt.sprite = icons[part].Get(id%StepCount);
+                nextName.text = Titles[id];
+                effect.text = next==4 ? "모든 연구를 완료했습니다." : Effects[id];
                 ActionState(unlock,next<4,next<4?"연구":"연구 완료");
             }
             else if (!focused)
             {
-                summary.text = $"장착 완료    {Ready()} / 5";
-                ActionState(assemble,Ready()==5,"드론 조립");
+                ActionState(assemble,Array.Exists(equipped, grade => grade >= 0),"드론 조립");
             }
             else
             {
@@ -282,12 +287,12 @@ namespace DroneMaster.Station
                     card.button.interactable = !locked;
                     card.button.targetGraphic.color = active ? Mint : Line;
                     string state = locked ? "미연구" : active ? "장착 중" : "장착 가능";
-                    card.caption.text = $"{Grades[g]}     {state}";
+                    card.caption.text = state;
                     card.caption.color = active ? Mint : locked ? Dim : Ice;
                 }
                 int current = equipped[part];
-                detail.text = current<0 ? $"{Parts[part]}    미장착" : $"{Parts[part]}    {Grades[current]}등급\n{Titles[part*4+current]}";
-                status.text = unlocked[part]<0 ? "Q 키로 연구 화면 열기" : $"연구 완료    {Grades[unlocked[part]]}등급까지";
+                detail.text = current<0 ? $"{Parts[part]}    미장착" : $"{Parts[part]}    장착 중\n{Titles[part*4+current]}";
+                status.text = $"연구 진행    {unlocked[part]+1} / {StepCount}";
             }
         }
 
@@ -357,13 +362,23 @@ namespace DroneMaster.Station
                 bool left = parent.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).x < middle.x;
                 Vector2 start = parent.InverseTransformPoint(rect.TransformPoint(new Vector2(
                     left ? rect.rect.xMax : rect.rect.xMin, rect.rect.center.y)));
+                bool below = researching && i == 4;
+                if (below) start = parent.InverseTransformPoint(rect.TransformPoint(new Vector2(0,rect.rect.yMax)));
                 Vector2 origin = new Vector2(parent.rect.xMin,parent.rect.yMax);
                 end -= origin;
                 start -= origin;
-                var elbow = start+Vector2.right*(left?42:-42);
-                Color color = hot==i ? Mint : Ice;
-                tag.button.targetGraphic.color = hot==i ? new Color32(22,78,73,255) : Slate;
-                tag.caption.color = color;
+                var elbow = start+(below ? Vector2.up*42 : Vector2.right*(left?54:-54));
+                Color color = hot==i || (researching && i==part) ? Mint : Ice;
+                if (researching) tag.symbol.color = color;
+                bool equippedPart = !researching && equipped[i] >= 0;
+                tag.button.targetGraphic.color = hot==i ? hoverBackground :
+                    researching ? Slate : equippedPart ? equippedBackground : emptyBackground;
+                tag.caption.color = researching ? color : equippedPart ? equippedText : hot==i ? Mint : emptyText;
+                if (tag.equippedOutline)
+                {
+                    tag.equippedOutline.gameObject.SetActive(researching || equippedPart);
+                    tag.equippedOutline.color = researching ? color : equippedBorder;
+                }
                 Segment(tag.stem,start,elbow,color);
                 Segment(tag.leader,elbow,end,color);
                 tag.pin.rectTransform.anchoredPosition = end;
