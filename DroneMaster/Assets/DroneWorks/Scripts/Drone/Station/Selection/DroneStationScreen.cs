@@ -93,12 +93,7 @@ namespace DroneMaster.Station
             GetComponent<CanvasScaler>().enabled = false;
             // Keep the prefab's serialized contract. Only the field tablet owns the new view.
             body.SetActive(tablet == null);
-            if (tablet != null)
-            {
-                var rail = roster.content.GetComponentInParent<ScrollRect>(true).transform.parent;
-                tablet.SetProductionIcon(rail.Find("Drone").GetComponent<Image>().sprite);
-                return;
-            }
+            if (tablet != null) return;
             feeds = new DroneStationFeeds(transform);
             cardStep = ((RectTransform)cardTemplate.transform).sizeDelta.x + cardGap;
             previousCards.onClick.AddListener(() => ScrollCards(-1));

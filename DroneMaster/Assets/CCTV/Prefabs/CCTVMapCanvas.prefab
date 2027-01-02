@@ -38,6 +38,7 @@ RectTransform:
   - {fileID: 7770000000000002}
   - {fileID: 1202262990160938652}
   - {fileID: 4667578530393768038}
+  - {fileID: 873200002}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -3449,3 +3450,57 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4a5fbfd52ed44b8795031aa50944ef50, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CCTVPanel
+--- !u!1001 &873209999
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4000000001}
+    m_Modifications:
+    - target: {fileID: 873200001, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+--- !u!224 &873200002 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 873200002, guid: 3f70ce45deee44e2b3d084b03d190f73, type: 3}
+  m_PrefabInstance: {fileID: 873209999}
+  m_PrefabAsset: {fileID: 0}

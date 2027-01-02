@@ -38,6 +38,28 @@ public class CCTVPanelLayoutController : MonoBehaviour
     private CCTVMonitor monitor;
     private CCTVMonitorCanvas canvas;
     private Camera mouseCamera;
+    [Header("CCTV Machine Gun")]
+    [SerializeField, Range(1, 20)] private float roundsPerSecond = 10;
+    [SerializeField, Min(1)] private float shotRange = 500;
+    [SerializeField] private LayerMask shotLayers = Physics.DefaultRaycastLayers;
+    [SerializeField, Range(0, 1)] private float shotVolume = .55f;
+    public event System.Action<RaycastHit> ShotHit;
+    private AudioSource gunAudio;
+    private AudioClip gunClip;
+    private RectTransform tracer;
+    private float nextShot;
+    private float hideTracerAt;
+    private bool firing;
+    [Header("CCTV Muzzle Flash")]
+    [SerializeField, Range(0, 2)] private float flashIntensity = 1;
+    [SerializeField, Range(0, 2)] private float heatDistortion = 1;
+    private Material muzzleMaterial;
+    private Material originalVideoMaterial;
+    private float heat;
+    private float lastShotTime = float.NegativeInfinity;
+    private int shotSeed;
+    private static readonly int ShotParams = Shader.PropertyToID("_ShotParams");
+    private static readonly int ViewAspect = Shader.PropertyToID("_ViewAspect");
     private int lastCamera;
     private CursorLockMode previousLock;
     private bool previousVisibility;
@@ -57,6 +79,26 @@ public class CCTVPanelLayoutController : MonoBehaviour
     {
         monitor = owner;
         canvas = views;
+        if (!gunAudio)
+        {
+            gunAudio = gameObject.AddComponent<AudioSource>();
+            gunAudio.playOnAwake = false;
+            gunAudio.spatialBlend = 0;
+            gunClip = Resources.Load<AudioClip>("CCTVShot");
+            var shader = Resources.Load<Shader>("CCTVMuzzleFlash");
+            if (shader && shader.isSupported)
+                muzzleMaterial = new Material(shader);
+            else
+                Debug.LogWarning("CCTV muzzle flash shader unavailable.", this);
+            var streak = new GameObject("CCTV Tracer", typeof(UnityEngine.UI.Image));
+            tracer = (RectTransform)streak.transform;
+            tracer.SetParent(views.fullscreenCCTVMainView.rectTransform, false);
+            var image = streak.GetComponent<UnityEngine.UI.Image>();
+            image.raycastTarget = false;
+            image.color = new Color(1f, .81f, .39f, .94f);
+            tracer.pivot = new Vector2(.5f, 1);
+            streak.SetActive(false);
+        }
         signalView = canvas.fullscreenCCTVPanel.GetComponent<CCTVSignalView>();
         mapRoot = (RectTransform)canvas.fullscreenMapPanel.transform;
         mapGroup = mapRoot.GetComponent<CanvasGroup>();
@@ -100,6 +142,9 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     private void OnDisable()
     {
+        ResetGunEffects();
+        firing = false;
+        if (gunAudio) gunAudio.Stop();
         if (canvas) CloseFullscreen();
         mouseCamera = null;
         if (ReturnToPlayer)
@@ -111,7 +156,9 @@ public class CCTVPanelLayoutController : MonoBehaviour
         Cursor.visible = previousVisibility;
     }
 
-    public void OpenCCTV(int index)
+    public void OpenCCTV(int index) => OpenCCTV(index, false);
+
+    internal void OpenCCTV(int index, bool skipSignal)
     {
         if (!monitor || index < 0 || index >= monitor.Cameras.Length) return;
         var camera = monitor.Cameras[index];
@@ -125,7 +172,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
             title, IconAt(index + 1), fullScreenPanelTitleStyle, camera);
         monitor.BindFeedInput(canvas.fullscreenCCTVMainView, camera);
         SetFullscreenTexture(camera.targetTexture);
-        signalView.Connect(signalDuration, title);
+        signalView.Connect(skipSignal ? 0f : signalDuration, title);
     }
 
     internal void SetFullscreenTexture(RenderTexture texture)
@@ -203,6 +250,7 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     public void CloseFullscreen()
     {
+        ResetGunEffects();
         ResetMap();
         signalView.ResetSignal();
         ActiveCameraIndex = -1;
@@ -212,6 +260,21 @@ public class CCTVPanelLayoutController : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (originalVideoMaterial)
+        {
+            if (!canvas || mapRoot.gameObject.activeSelf || !canvas.fullscreenCCTVMainView.isActiveAndEnabled ||
+                !mouseCamera || !Application.isFocused)
+                ResetGunEffects();
+            else
+            {
+                heat = Mathf.Max(0, heat - Time.deltaTime * .34f);
+                UpdateGunEffects();
+            }
+        }
+        if (tracer && tracer.gameObject.activeSelf && Time.time >= hideTracerAt)
+            tracer.gameObject.SetActive(false);
+        bool wasFiring = firing;
+        firing = false;
         if (!monitor) return;
         if (mapRoot.gameObject.activeSelf)
         {
@@ -234,6 +297,74 @@ public class CCTVPanelLayoutController : MonoBehaviour
         var delta = mouse.delta.ReadValue();
         if (delta != Vector2.zero) monitor.RotateCamera(camera, delta);
         monitor.ZoomCamera(camera, mouse.scroll.ReadValue().y);
+        if (Time.timeScale <= 0 || !canvas.fullscreenCCTVMainView.isActiveAndEnabled ||
+            !mouse.leftButton.isPressed || (!wasFiring && !mouse.leftButton.wasPressedThisFrame)) return;
+
+        firing = true;
+        if (Time.time < nextShot) return;
+        float interval = 1f / Mathf.Max(1, roundsPerSecond);
+        nextShot = Mathf.Max(nextShot, Time.time - interval * .5f) + interval;
+        if (!wasFiring) nextShot = Time.time + interval;
+        FireShot(camera);
+    }
+
+    private void ResetGunEffects()
+    {
+        if (tracer) tracer.gameObject.SetActive(false);
+        if (canvas && canvas.fullscreenCCTVMainView && muzzleMaterial &&
+            canvas.fullscreenCCTVMainView.material == muzzleMaterial)
+            canvas.fullscreenCCTVMainView.material = originalVideoMaterial;
+        originalVideoMaterial = null;
+        heat = 0;
+    }
+
+    private void OnDestroy()
+    {
+        ResetGunEffects();
+        if (muzzleMaterial) Destroy(muzzleMaterial);
+    }
+
+    private void UpdateGunEffects()
+    {
+        if (!muzzleMaterial) return;
+        float age = Time.time - lastShotTime;
+        if (age > .18f && heat <= 0)
+        {
+            ResetGunEffects();
+            return;
+        }
+        var view = canvas.fullscreenCCTVMainView;
+        if (view.material != muzzleMaterial)
+        {
+            originalVideoMaterial = view.material;
+            view.material = muzzleMaterial;
+        }
+        var rect = view.rectTransform.rect;
+        var material = view.materialForRendering;
+        material.SetFloat(ViewAspect, rect.width / Mathf.Max(1, rect.height));
+        material.SetVector(ShotParams, new Vector4(age, shotSeed, flashIntensity,
+            Mathf.SmoothStep(0, 1, heat) * heatDistortion));
+    }
+
+    private void FireShot(Camera camera)
+    {
+        lastShotTime = Time.time;
+        shotSeed = (shotSeed + 1) % 1024;
+        heat = Mathf.Min(1, heat + .085f);
+        UpdateGunEffects();
+        if (gunClip) gunAudio.PlayOneShot(gunClip, shotVolume);
+        float height = canvas.fullscreenCCTVMainView.rectTransform.rect.height;
+        float aspect = canvas.fullscreenCCTVMainView.rectTransform.rect.width / Mathf.Max(1, height);
+        float angle = Mathf.Atan(aspect * .76f / .84f) * Mathf.Rad2Deg;
+        tracer.localRotation = Quaternion.Euler(0, 0, (shotSeed & 1) == 0 ? angle : -angle);
+        tracer.sizeDelta = new Vector2(Mathf.Max(2, height * .003f), height * .09f);
+        tracer.anchoredPosition = tracer.localRotation * (Vector3.down * (height * .045f));
+        tracer.gameObject.SetActive(true);
+        hideTracerAt = Time.time + .035f;
+
+        Ray ray = camera.ViewportPointToRay(new Vector3(.5f, .5f));
+        if (Physics.Raycast(ray, out var hit, shotRange, shotLayers, QueryTriggerInteraction.Ignore))
+            ShotHit?.Invoke(hit);
     }
 
     public void RecordCommand(string message) => ShowOperatorEvent(message);

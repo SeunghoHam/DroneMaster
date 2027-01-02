@@ -56,6 +56,8 @@ public class CCTVMonitor : MonoBehaviour
     }
 
     private Feed[] feeds = Array.Empty<Feed>();
+    private RenderTexture fullscreenTexture;
+    private Feed fullscreenFeed;
     private UIManager uiManager;
     private Camera roomCamera;
     private Plane[] roomFrustum;
@@ -300,12 +302,54 @@ public class CCTVMonitor : MonoBehaviour
         if (feed.Screen) feed.Screen.SetFeed(feed.Texture);
     }
 
+    // Keep the four shared wall textures intact. Only the selected camera borrows this target.
+    private void SetFullscreenFeed(Feed next)
+    {
+        if (next == fullscreenFeed && (next == null || (fullscreenTexture && fullscreenTexture.IsCreated())))
+            return;
+
+        if (fullscreenFeed != null)
+        {
+            var previous = fullscreenFeed;
+            fullscreenFeed = null;
+            if (previous.Camera && previous.Camera.targetTexture == fullscreenTexture)
+                previous.Camera.targetTexture = previous.Texture;
+            if (monitorCanvas && monitorCanvas.fullscreenCCTVMainView &&
+                monitorCanvas.fullscreenCCTVMainView.texture == fullscreenTexture)
+                monitorCanvas.fullscreenCCTVMainView.texture = previous.Texture;
+            previous.Rate = 0;
+        }
+
+        if (next == null)
+        {
+            if (fullscreenTexture) fullscreenTexture.Release();
+            return;
+        }
+
+        if (!fullscreenTexture)
+            fullscreenTexture = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32)
+            {
+                name = "CCTV Full HD",
+                filterMode = FilterMode.Bilinear,
+                useDynamicScale = false
+            };
+        if (!fullscreenTexture.IsCreated() && !fullscreenTexture.Create()) return;
+        fullscreenFeed = next;
+        next.Rate = 0;
+    }
+
+    private void OnDisable() => SetFullscreenFeed(null);
+
     private void LateUpdate()
     {
         if (panelLayouts) panelLayouts.UpdateOperator(operatorCanvas);
         double now = Time.unscaledTimeAsDouble;
         bool showingConsole = panelLayouts && panelLayouts.isActiveAndEnabled;
-        int enlarged = showingConsole ? panelLayouts.ActiveCameraIndex : -1;
+        int enlarged = showingConsole && monitorCanvas && monitorCanvas.fullscreenCCTVPanel.activeInHierarchy &&
+                       monitorCanvas.fullscreenCCTVMainView.isActiveAndEnabled
+            ? panelLayouts.ActiveCameraIndex : -1;
+        SetFullscreenFeed(enlarged >= 0 && enlarged < feeds.Length && CanMonitor(enlarged)
+            ? feeds[enlarged] : null);
         // A wall monitor can be hidden by a full-screen view, or outside the player's
         // frustum. Renderer.isVisible also counts Scene View and the CCTV feeds themselves.
         bool covered = roomCamera && ((uiManager && uiManager.IsDroneActive) || enlarged >= 0 ||
@@ -317,14 +361,14 @@ public class CCTVMonitor : MonoBehaviour
             var feed = feeds[i];
             if (feed == null || !feed.Camera) continue;
 
-            bool priority = i == enlarged || recordingFeeds.Contains(feed.Camera);
+            bool selected = i == enlarged;
             bool onWall = !covered && feed.Screen && feed.Screen.isActiveAndEnabled &&
                           (!testFrustum || !feed.ScreenSurface ||
                            GeometryUtility.TestPlanesAABB(roomFrustum, feed.ScreenSurface.bounds));
-            bool needed = priority
+            bool needed = selected || recordingFeeds.Contains(feed.Camera)
                           || onWall
                           || (uiManager && uiManager.UsesDroneFeed(feed.Texture));
-            int fps = !needed ? 0 : priority
+            int fps = !needed ? 0 : selected
                 ? fullscreenFps : now < feed.ControlUntil ? controlFps : dashboardFps;
             if (!feed.ShouldRender(now, fps, (double)i / feeds.Length))
             {
@@ -347,6 +391,13 @@ public class CCTVMonitor : MonoBehaviour
             }
 
             // Render textures can lose their backing store when the display changes.
+            if (feed == fullscreenFeed)
+            {
+                if (feed.Camera.targetTexture != fullscreenTexture)
+                    feed.Camera.targetTexture = fullscreenTexture;
+                panelLayouts.SetFullscreenTexture(fullscreenTexture);
+                continue;
+            }
             if (!feed.Texture || !feed.Texture.IsCreated() || feed.Camera.targetTexture != feed.Texture)
                 BindTexture(feed, i);
             if (i == enlarged) panelLayouts.SetFullscreenTexture(feed.Texture);
@@ -449,6 +500,8 @@ public class CCTVMonitor : MonoBehaviour
 
     private void OnDestroy()
     {
+        SetFullscreenFeed(null);
+        if (fullscreenTexture) Destroy(fullscreenTexture);
         foreach (var feed in feeds)
         {
             if (feed == null) continue;

@@ -1924,7 +1924,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
   m_IsGlobal: 1
   priority: 24
@@ -1944,7 +1944,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5bd4aeb45c7685b4eb96f3cadf45e793, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RiftReachRecast.RecastCameras
   flightRenderer: 1
   monitorRenderer: 2
@@ -2596,6 +2596,14 @@ PrefabInstance:
     - target: {fileID: 7388255039400587929, guid: 3465930333415ed458ded5bef0db9d80, type: 3}
       propertyPath: m_isOrthographic
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7388255039400587929, guid: 3465930333415ed458ded5bef0db9d80, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4294307291
+      objectReference: {fileID: 0}
+    - target: {fileID: 7388255039400587929, guid: 3465930333415ed458ded5bef0db9d80, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
       objectReference: {fileID: 0}
     - target: {fileID: 7388255039400587929, guid: 3465930333415ed458ded5bef0db9d80, type: 3}
       propertyPath: m_ActiveFontFeatures.Array.size
@@ -10231,13 +10239,21 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 873200001, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1000000001, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: m_Name
       value: CCTVMapCanvas
       objectReference: {fileID: 0}
     - target: {fileID: 1000000001, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
+      propertyPath: shotLayers.m_Bits
+      value: 51
       objectReference: {fileID: 0}
     - target: {fileID: 1140000006, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: 'panelTitles.Array.data[1]'
@@ -10341,11 +10357,11 @@ PrefabInstance:
       objectReference: {fileID: 2800000, guid: e5172d249b8a4534f9c73f69c0b4abec, type: 3}
     - target: {fileID: 5761469080929942176, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: mapInfo
-      value:
+      value: 
       objectReference: {fileID: 11400000, guid: 1a5d3f8c7f216ea4990afe5ea6d29c3f, type: 2}
     - target: {fileID: 6607195382036031744, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: mapInfo
-      value:
+      value: 
       objectReference: {fileID: 11400000, guid: 1a5d3f8c7f216ea4990afe5ea6d29c3f, type: 2}
     - target: {fileID: 8678480360492836357, guid: 51f61488fcaa41d489a1483a1e52b33e, type: 3}
       propertyPath: observerOverride
@@ -10452,6 +10468,14 @@ PrefabInstance:
     - target: {fileID: 6615462926981460791, guid: da6e2a9a8fec71048b454d834413fc03, type: 3}
       propertyPath: m_text
       value: HQ   /   TACTICAL MAP
+      objectReference: {fileID: 0}
+    - target: {fileID: 6615462926981460791, guid: da6e2a9a8fec71048b454d834413fc03, type: 3}
+      propertyPath: m_fontColor32.rgba
+      value: 4294307291
+      objectReference: {fileID: 0}
+    - target: {fileID: 6615462926981460791, guid: da6e2a9a8fec71048b454d834413fc03, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
       objectReference: {fileID: 0}
     - target: {fileID: 7905412142589611402, guid: da6e2a9a8fec71048b454d834413fc03, type: 3}
       propertyPath: mapInfo
@@ -19754,6 +19778,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 8400000, guid: 5052d6830ea81e64980a6053181d4a2b, type: 2}
     - target: {fileID: 6938879659239677182, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
+      propertyPath: glitch
+      value: 
+      objectReference: {fileID: 2099091012}
+    - target: {fileID: 6938879659239677182, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
       propertyPath: fieldPlayer
       value: 
       objectReference: {fileID: 1803077664}
@@ -19815,7 +19843,7 @@ PrefabInstance:
       objectReference: {fileID: 952149071}
     - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
       propertyPath: operatorCanvas
-      value:
+      value: 
       objectReference: {fileID: 2099091002}
     - target: {fileID: 8913047763421285501, guid: 9f7a0d0adc5b6814a884f8da6fbbdade, type: 3}
       propertyPath: cameras.Array.size
@@ -21215,6 +21243,70 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 4000000001, guid: 2b395c741cb442cc8fa35e1864de99ae, type: 3}
   m_PrefabInstance: {fileID: 2099091001}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &2099091011
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: map.intensity
+      value: 0.32
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: cctv.intensity
+      value: 0.32
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: droneStation.intensity
+      value: 0.32
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: map.transitionDuration
+      value: 0.15
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: cctv.transitionDuration
+      value: 0.15
+      objectReference: {fileID: 0}
+    - target: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: droneStation.transitionDuration
+      value: 0.15
+      objectReference: {fileID: 0}
+    - target: {fileID: 4000000001, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: m_Pivot.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4000000001, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: m_Pivot.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4000000001, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4000000001, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+--- !u!114 &2099091012 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1140000003, guid: eb2b348c2f09497087fc507f20192b16, type: 3}
+  m_PrefabInstance: {fileID: 2099091011}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48e9baeb78a04291ac0b31ebdfba924f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FullScreenPassRenderFeatureGlitch
 --- !u!1 &2102556294
 GameObject:
   m_ObjectHideFlags: 0
@@ -39324,3 +39416,4 @@ SceneRoots:
   - {fileID: 2099091001}
   - {fileID: 1461145880}
   - {fileID: 295093004}
+  - {fileID: 2099091011}

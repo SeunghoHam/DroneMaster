@@ -47,7 +47,8 @@ namespace DroneMaster.Station
         private readonly Func<StoredDrone, string> deploy;
         private readonly Action close;
         private readonly DroneStationFeeds feeds;
-        private readonly StationOpening opening;
+        private readonly FullScreenPassRenderFeatureGlitch glitch;
+        private bool Opening => glitch && glitch.Playing;
         private readonly StationSkin skin;
         private readonly RectTransform surface;
         private readonly FieldChart chart;
@@ -58,16 +59,16 @@ namespace DroneMaster.Station
         private DroneSession identity;
         private int selected, preview, blocked = -1, lastRequest = -1;
         private bool leftOpen, zoom;
-        private float opened, nextRead;
+        private float nextRead;
         private int unavailable;
         private float checkAvailability;
         internal bool InStorage { get; private set; }
-        internal bool Busy => opening.Active || blocked == Time.frameCount || !manager.IsDroneActive || pilot.InFlight;
+        internal bool Busy => Opening || blocked == Time.frameCount || !manager.IsDroneActive || pilot.InFlight;
         internal int Selection => selected;
         internal bool IsExpanded => zoom;
 
         internal FieldStation(UIManager ui, DroneStationScreen station, DronePilot pilot, TMP_FontAsset font,
-            IReadOnlyList<StoredDrone> stock, Func<StoredDrone, string> deploy, Action close)
+            IReadOnlyList<StoredDrone> stock, Func<StoredDrone, string> deploy, Action close, FullScreenPassRenderFeatureGlitch glitch)
         {
             this.manager = ui;
             this.pilot = pilot;
@@ -80,7 +81,7 @@ namespace DroneMaster.Station
             surface = Stretch(skin.Rect(station.transform, "Field selection", 0, 0, 0, 0));
             chart = new FieldChart(skin, surface, ui.RadarOrigin, Select, Request, () => !Busy && !zoom && !InStorage);
             BuildView();
-            opening = new StationOpening(station.transform);
+            this.glitch = glitch;
             ui.DroneModeChanged += OnOpen;
             pilot.FlightChanged += OnFlight;
         }
@@ -94,7 +95,6 @@ namespace DroneMaster.Station
         private void OnOpen(bool open)
         {
             Guard();
-            opening.Cancel();
             preview = 0;
             SetZoom(false);
             HideFeeds();
@@ -109,23 +109,12 @@ namespace DroneMaster.Station
             chart.Reset();
             scroll.verticalNormalizedPosition = 1f;
             Layout(true);
-            opened = Time.unscaledTime;
-            opening.Play();
-            Lift();
-        }
-
-        private void Lift()
-        {
-            var tr = (RectTransform)screen.transform;
-            float t = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - opened) / .70f);
-            tr.anchoredPosition = Vector2.down * (1f - t) * tr.rect.height;
-            tr.localScale = Vector3.one * Mathf.Lerp(.88f, 1f, t);
         }
 
         internal void Input(bool tab, bool cancel)
         {
             if (blocked == Time.frameCount) return;
-            if (opening.Active)
+            if (Opening)
             {
                 if (cancel) close();
                 return;
@@ -331,12 +320,6 @@ namespace DroneMaster.Station
         internal void Draw()
         {
             if (!manager.IsDroneActive || pilot.InFlight) return;
-            if (opening.Active)
-            {
-                Lift();
-                opening.Tick();
-                if (!opening.Active) Guard();
-            }
             Refresh();
             if (Time.unscaledTime >= nextRead)
             {
